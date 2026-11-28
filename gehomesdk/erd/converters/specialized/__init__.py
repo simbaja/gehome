@@ -1,6 +1,7 @@
 from .erd_appliance_type_converter import ErdApplianceTypeConverter
 from .erd_brand_converter import ErdBrandConverter
 from .erd_clock_format_converter import ErdClockFormatConverter
+from .erd_clock_time_converter import ErdClockTimeConverter
 from .erd_end_tone_converter import ErdEndToneConverter
 from .erd_locked_converter import ErdLockedConverter, ErdLockedBoolConverter
 from .erd_measurement_units_converter import ErdMeasurementUnitsConverter

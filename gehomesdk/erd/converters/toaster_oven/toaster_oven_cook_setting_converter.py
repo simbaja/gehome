@@ -22,6 +22,10 @@ class ToasterOvenCookSettingConverter(ErdReadWriteConverter[ToasterOvenCookSetti
       - preferences (1 byte)
       - padding (1 byte, always zero)
     """
+    def __init__(self, has_cook_mode: bool = True) -> None:
+        super().__init__()
+        self._has_cook_mode = has_cook_mode
+
     def erd_decode(self, value: str) -> ToasterOvenCookSetting:
         try:
             shade = erd_decode_int(value[0:2])
@@ -29,8 +33,8 @@ class ToasterOvenCookSettingConverter(ErdReadWriteConverter[ToasterOvenCookSetti
             temperature = erd_decode_int(value[4:8])
             cook_time = timedelta(seconds=erd_decode_int(value[8:16]))
             item_count = erd_decode_int(value[16:18])
-            cook_mode = ErdToasterOvenCookMode(erd_decode_int(value[18:20]))
-            preferences = erd_decode_int(value[20:22])
+            cook_mode = ErdToasterOvenCookMode(erd_decode_int(value[18:20])) if self._has_cook_mode else None
+            preferences = erd_decode_int(value[20:22]) if self._has_cook_mode else 0
 
             try:
                 size = ErdToasterOvenSize(size_code)
@@ -52,8 +56,9 @@ class ToasterOvenCookSettingConverter(ErdReadWriteConverter[ToasterOvenCookSetti
             return ToasterOvenCookSetting(raw_string=value)
 
     def erd_encode(self, value: ToasterOvenCookSetting) -> str:
-        cook_mode_code = value.cook_mode.value if value.cook_mode is not None else 0
+        cook_mode_code = value.cook_mode.value if (self._has_cook_mode and value.cook_mode is not None) else 0
         size_code = value.size.value if value.size is not None else 0
+        preferences = value.preferences if self._has_cook_mode else 0
 
         return (
             erd_encode_int(value.shade, 1) +
@@ -62,6 +67,6 @@ class ToasterOvenCookSettingConverter(ErdReadWriteConverter[ToasterOvenCookSetti
             erd_encode_int(int(value.cook_time.total_seconds()), 4) +
             erd_encode_int(value.item_count, 1) +
             erd_encode_int(cook_mode_code, 1) +
-            erd_encode_int(value.preferences, 1) +
+            erd_encode_int(preferences, 1) +
             erd_encode_int(0, 1)
         )

@@ -2,6 +2,8 @@
 
 ## 2026.11.0
 
+- Added `CLOCK_TIME` (0x0005) `ErdClockTimeConverter` and configuration entry decoding/encoding 3-byte `HH:MM:SS` payloads as `datetime.time | None`
+- Added toaster oven ERDs (0x9200-0x9238), value types, converters, `TOASTER_OVEN_MODE_PARAMETER_ERDS` mapping, and `ToasterOvenModeParameters.to_cook_setting()` helper for supported cook modes, display brightness, door/alarm status, preheat/convection control, add-more-time, push notifications, model type, and per-mode cooking parameter limits
 - Fixed `GeWebsocketClient._async_run_client` swallowing task cancellation so `async_run_client()` terminates immediately on owner shutdown instead of sleeping to reconnect (#118)
 - Added range/oven accent lighting ERDs and converters (`ACCENT_LIGHT_REQUEST` 0x5023, `ACCENT_LIGHT_STATUS` 0x5024, `ACCENT_LIGHT_CAPABILITIES` 0x5025) for brightness, color temperature, and custom RGB color; power on/off remains physical-button only per GE's API (#68)
 - Fixed `ADVANTIUM_KITCHEN_TIME_REMAINING` (0x0050) decoding: the value is whole minutes (per GE's public ERD definitions, "Timer: minutes remaining"), not seconds (#117)
