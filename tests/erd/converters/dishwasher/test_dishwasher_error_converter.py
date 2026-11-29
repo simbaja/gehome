@@ -13,12 +13,20 @@ def test_decode_no_error() -> None:
     assert state.raw_value == "0000"
 
 
-def test_decode_preserves_full_error_code() -> None:
+def test_decode_error_id_and_active_flag() -> None:
     converter = ErdErrorStateConverter()
-    state = converter.erd_decode("0103")
-    assert state.id == 0x0103
+    state = converter.erd_decode("0501")
+    assert state.id == 5
     assert state.active is True
-    assert state.raw_value == "0103"
+    assert state.raw_value == "0501"
+
+
+def test_decode_inactive_error_preserves_id() -> None:
+    converter = ErdErrorStateConverter()
+    state = converter.erd_decode("0500")
+    assert state.id == 5
+    assert state.active is False
+    assert state.raw_value == "0500"
 
 
 def test_upper_error_erd_is_configured() -> None:
