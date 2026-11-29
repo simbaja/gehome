@@ -7,7 +7,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 import logging
 from typing import Any
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 
 from ..erd import ErdCode, ErdCodeType
 from ..exception import (
@@ -122,19 +122,28 @@ class GeBaseClient(metaclass=abc.ABCMeta):
     def event_handlers(self) -> dict[str, list[Callable]]:
         return self._event_handlers
 
-    async def async_event(self, event: str, *args, **kwargs):
+    async def async_event(self, event: str, *args: object, **kwargs: object) -> None:
         _LOGGER.debug("received event: %s, processing callbacks...", event)
         """Schedule event callbacks"""
         for cb in self.event_handlers[event]:
             _LOGGER.debug("scheduling callback: %s", cb)
             self.loop.create_task(cb(*args, **kwargs))
 
-    def add_event_handler(self, event: str, callback: Callable, disposable: bool = False):
+    def add_event_handler(
+        self,
+        event: str,
+        callback: Callable[..., Coroutine[Any, Any, Any]],
+        disposable: bool = False,
+    ) -> None:
         if disposable:
             raise NotImplementedError('Support for disposable callbacks not yet implemented')
         self.event_handlers[event].append(callback)
 
-    def remove_event_handler(self, event: str, callback: Callable):
+    def remove_event_handler(
+        self,
+        event: str,
+        callback: Callable[..., Coroutine[Any, Any, Any]],
+    ) -> None:
         try:
             self.event_handlers[event].remove(callback)
         except Exception:

@@ -43,6 +43,7 @@ setup(
         ],
     },    
     packages=find_namespace_packages(include=[base_package, f"{base_package}*"]),
-    include_package_data=False,
+    package_data={base_package: ["py.typed"]},
+    include_package_data=True,
     install_requires=["aiohttp>=3.12.15", "bidict", "websockets>=15.0.0", "humanize", "beautifulsoup4>=4.13.1"]
 )
