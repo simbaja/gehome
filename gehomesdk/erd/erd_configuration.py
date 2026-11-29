@@ -286,6 +286,7 @@ _configuration = [
     ErdConfigurationEntry(ErdCode.LAUNDRY_WASHER_SMART_DISPENSE_BECAME_LOW_AT_END_OF_CYCLE, ErdReadOnlyIntConverter(), ErdCodeClass.COUNTER, ErdDataType.INT),
     ErdConfigurationEntry(ErdCode.LAUNDRY_WASHER_SMART_DETERGENT_DISPENSE_TIME, ErdTimeSpanConverter(uom="seconds"), ErdCodeClass.TIMER, ErdDataType.TIMESPAN),
     ErdConfigurationEntry(ErdCode.LAUNDRY_WASHER_SMART_DISPENSE_ADJUST_FEATURE_VERSION, ErdSoftwareVersionConverter(), ErdCodeClass.GENERAL),
+    ErdConfigurationEntry(ErdCode.LAUNDRY_WASHER_SMART_DISPENSE_ADJUSTABILITY_REQUEST, ErdSmartDispenseAdjustabilityOptionConverter(), ErdCodeClass.GENERAL),
     ErdConfigurationEntry(ErdCode.LAUNDRY_WASHER_SMART_DISPENSE_ADJUSTABILITY_OPTION, ErdSmartDispenseAdjustabilityOptionConverter(), ErdCodeClass.GENERAL),
     ErdConfigurationEntry(ErdCode.LAUNDRY_WASHER_SMART_DISPENSE_ADJUSTABILITY_ALLOWABLES, ErdSmartDispenseAdjustabilityAllowablesConverter(), ErdCodeClass.GENERAL),
     ErdConfigurationEntry(ErdCode.LAUNDRY_WASHER_STAIN_REMOVAL_GUIDE_OPTION, LaundryWashStainRemovalGuideOptionConverter(), ErdCodeClass.LAUNDRY_WASHER_SENSOR),

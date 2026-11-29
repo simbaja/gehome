@@ -2,6 +2,7 @@
 
 ## 2026.11.0
 
+- Added `LAUNDRY_WASHER_SMART_DISPENSE_ADJUSTABILITY_REQUEST` (0x20c1) and write support on `ErdSmartDispenseAdjustabilityOptionConverter` (simbaja/ha_gehome#581)
 - Added `CLOCK_TIME` (0x0005) `ErdClockTimeConverter` and configuration entry decoding/encoding 3-byte `HH:MM:SS` payloads as `datetime.time | None`
 - Added toaster oven ERDs (0x9200-0x9238), value types, converters, `TOASTER_OVEN_MODE_PARAMETER_ERDS` mapping, and `ToasterOvenModeParameters.to_cook_setting()` helper for supported cook modes, display brightness, door/alarm status, preheat/convection control, add-more-time, push notifications, model type, and per-mode cooking parameter limits
 - Fixed `GeWebsocketClient._async_run_client` swallowing task cancellation so `async_run_client()` terminates immediately on owner shutdown instead of sleeping to reconnect (#118)

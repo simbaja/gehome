@@ -5,6 +5,7 @@ from typing import NamedTuple
 class ErdSmartDispenseSubstanceType(enum.Enum):
     DETERGENT = 0
     SOFTENER = 1
+    FABRIC_RINSE = 2
 
 @enum.unique
 class ErdSmartDispenseFlowBucket(enum.Enum):

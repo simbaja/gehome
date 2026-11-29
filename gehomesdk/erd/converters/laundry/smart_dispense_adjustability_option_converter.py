@@ -1,11 +1,11 @@
 import logging
-from ..abstract import ErdReadOnlyConverter
-from ..primitives import erd_decode_int
+from ..abstract import ErdReadWriteConverter
+from ..primitives import erd_decode_int, erd_encode_int
 from ...values.laundry import ErdSmartDispenseAdjustabilityOption, ErdSmartDispenseSubstanceType, ErdSmartDispenseFlowBucket, ErdSmartDispenseDosageType
 
 _LOGGER = logging.getLogger(__name__)
 
-class ErdSmartDispenseAdjustabilityOptionConverter(ErdReadOnlyConverter[ErdSmartDispenseAdjustabilityOption]):
+class ErdSmartDispenseAdjustabilityOptionConverter(ErdReadWriteConverter[ErdSmartDispenseAdjustabilityOption]):
     def erd_decode(self, value: str) -> ErdSmartDispenseAdjustabilityOption:
         if not value:
             return ErdSmartDispenseAdjustabilityOption()
@@ -24,3 +24,10 @@ class ErdSmartDispenseAdjustabilityOptionConverter(ErdReadOnlyConverter[ErdSmart
         except Exception:
             _LOGGER.exception("Could not construct smart dispense adjustability option, using default.")
             return ErdSmartDispenseAdjustabilityOption(raw_value=value)
+
+    def erd_encode(self, value: ErdSmartDispenseAdjustabilityOption) -> str:
+        return (
+            erd_encode_int(value.substance.value, 1)
+            + erd_encode_int(value.bucket.value, 1)
+            + erd_encode_int(value.dosage.value, 1)
+        )
