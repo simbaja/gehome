@@ -7,3 +7,10 @@ from .clients import *
 from .erd import *
 from .exception import *
 from .ge_appliance import GeAppliance as GeAppliance
+from .redact import (
+    REDACTED as REDACTED,
+    UrlRedactingFilter as UrlRedactingFilter,
+    redact_identifier as redact_identifier,
+    redact_url as redact_url,
+    redact_urls_in_text as redact_urls_in_text,
+)

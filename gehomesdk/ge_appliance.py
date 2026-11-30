@@ -6,6 +6,7 @@ from weakref import WeakValueDictionary
 from typing import Any, TYPE_CHECKING
 
 from .erd import ErdCode, ErdCodeType, ErdCodeClass, ErdApplianceType, ErdEncoder, ErdDataType
+from .redact import redact_identifier
 
 if TYPE_CHECKING:
     from .clients import GeBaseClient
@@ -247,6 +248,36 @@ class GeAppliance:
                 return None
         except Exception:
             return None
+
+    def to_diagnostic_dict(self) -> dict[str, Any]:
+        """Return a JSON-friendly diagnostic snapshot with redacted identifiers."""
+        properties: dict[str, dict[str, Any]] = {}
+        for code in sorted(self._property_cache, key=lambda c: c.name if isinstance(c, ErdCode) else str(c)):
+            key = code.name if isinstance(code, ErdCode) else str(code)
+            val = self._property_cache[code]
+            raw = self._raw_property_cache.get(code)
+            if code == ErdCode.SERIAL_NUMBER and isinstance(val, str):
+                display_val: Any = redact_identifier(val)
+                raw = None
+            elif isinstance(val, enum.Enum):
+                display_val = val.name
+            elif isinstance(val, (str, int, float, bool)) or val is None:
+                display_val = val
+            else:
+                display_val = repr(val)
+            entry: dict[str, Any] = {"value": display_val}
+            if raw is not None:
+                entry["raw"] = raw
+            properties[key] = entry
+
+        return {
+            "mac_addr": redact_identifier(self.mac_addr),
+            "appliance_type": self.appliance_type.name if self.appliance_type else None,
+            "available": self.available,
+            "initialized": self.initialized,
+            "features": self.features,
+            "properties": properties,
+        }
 
     def __str__(self):
         appliance_type = self.appliance_type

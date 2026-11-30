@@ -11,6 +11,7 @@ from ..exception import (
     GeAuthTermsRequiredError,
     GeGeneralServerError,
 )
+from ..redact import redact_url
 from .const import (
     LOGIN_COOKIE_DOMAIN,
     LOGIN_REGION_COOKIE_NAME,
@@ -193,7 +194,7 @@ async def _handle_response(
             return code
 
         next_url = urljoin(LOGIN_URL, location)
-        _LOGGER.debug("Following redirect to %s", next_url)
+        _LOGGER.debug("Following redirect to %s", redact_url(next_url))
 
         async with session.get(
             next_url, allow_redirects=False, timeout=LOGIN_REQUEST_TIMEOUT
