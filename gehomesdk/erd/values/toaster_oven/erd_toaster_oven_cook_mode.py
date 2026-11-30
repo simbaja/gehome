@@ -26,7 +26,7 @@ class ErdToasterOvenCookMode(enum.Enum):
     PIZZA_WITH_PREFERENCES = 16
     CONVECTION_BAKE = 17
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         return self.name.replace("_", " ").title()
 
     def __str__(self) -> str:

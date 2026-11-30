@@ -10,5 +10,5 @@ class ErdOvenLightLevel(enum.Enum):
     def boolify(self) -> bool | None:
         return self != ErdOvenLightLevel.OFF
 
-    def stringify(self, **kwargs):
+    def stringify(self, **kwargs: object):
         return self.name.title()

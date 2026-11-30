@@ -208,7 +208,7 @@ class GeAppliance:
 
         return state_changes
         
-    def stringify_erd_value(self, value: Any, **kwargs) -> str | None:
+    def stringify_erd_value(self, value: Any, **kwargs: Any) -> str | None:
         """
         Stringifies a code value if possible.  If it can't be stringified, returns none.
         By default, enums are stringified using their title-cased name (after replacing 

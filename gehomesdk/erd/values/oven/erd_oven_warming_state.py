@@ -11,5 +11,5 @@ class ErdOvenWarmingState(enum.Enum):
     def boolify(self) -> bool | None:
         return self != ErdOvenWarmingState.OFF
 
-    def stringify(self, **kwargs):
+    def stringify(self, **kwargs: object):
         return self.name.title()

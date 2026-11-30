@@ -20,5 +20,5 @@ class AdvantiumOperationMode(enum.Enum):
     TOAST = "Toast"
     MICROWAVE_SLOW_COOK = "Microwave Slow Cook"
 
-    def stringify(self, **kwargs):
+    def stringify(self, **kwargs: object):
         return self.value

@@ -16,7 +16,7 @@ class ErdEspressoBrewType(enum.Enum):
 
     UNKNOWN = 255
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         if self == ErdEspressoBrewType.MY_CUP:
             return "MyCup"
         return self.name.replace("_", " ").title()
@@ -30,7 +30,7 @@ class ErdEspressoWaterHardness(enum.Enum):
 
     UNKNOWN = 255
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         return self.name.replace("_", " ").title()
 
 @enum.unique
@@ -41,7 +41,7 @@ class ErdEspressoSteamKnobPosition(enum.Enum):
 
     UNKNOWN = 255
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         return self.name.replace("_", " ").title()
 
 class ErdEspressoBrewParameters(NamedTuple):
@@ -52,7 +52,7 @@ class ErdEspressoBrewParameters(NamedTuple):
     grind_time: float = 0           # seconds
     raw_value: str | None = None
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         return f"{self.brew_type.stringify()}, {self.volume} mL, {self.temperature:.1f} C, {self.grind_time:.1f} s grind"
 
 class ErdEspressoDrinkParameters(NamedTuple):
@@ -69,7 +69,7 @@ class ErdEspressoDrinkParameters(NamedTuple):
     max_volume: int = 0
     raw_value: str | None = None
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         return f"{self.volume} mL, {self.temperature:.1f} C, {self.grind_time:.1f} s grind"
 
 class ErdEspressoRange(NamedTuple):
@@ -79,14 +79,14 @@ class ErdEspressoRange(NamedTuple):
     max: int = 0
     raw_value: str | None = None
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         return str(self.value)
 
 class ErdEspressoSupportedBrewTypes(NamedTuple):
     brew_types: frozenset[ErdEspressoBrewType] = frozenset()
     raw_value: str | None = None
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         return ", ".join(b.stringify() or "" for b in sorted(self.brew_types, key=lambda b: b.value))
 
 class ErdEspressoSupportedFeatures(NamedTuple):
@@ -95,6 +95,6 @@ class ErdEspressoSupportedFeatures(NamedTuple):
     steam: bool = False
     raw_value: str | None = None
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         features = [n for n, v in (("MyCup", self.my_cup), ("MyBrew", self.my_brew), ("Steam", self.steam)) if v]
         return ", ".join(features)

@@ -10,7 +10,7 @@ class ErdHoodLightLevel(enum.Enum):
     def boolify(self) -> bool | None:
         return self != ErdHoodLightLevel.OFF
 
-    def stringify(self, **kwargs):
+    def stringify(self, **kwargs: object):
         return self.name.title()
     
 @enum.unique
@@ -23,7 +23,7 @@ class ErdHoodLightLevelNew(enum.Enum):
     def boolify(self) -> bool | None:
         return self != ErdHoodLightLevel.OFF
 
-    def stringify(self, **kwargs):
+    def stringify(self, **kwargs: object):
         return self.name.title()    
 
 @enum.unique
@@ -37,5 +37,5 @@ class ErdHoodFanSpeed(enum.Enum):
     def boolify(self) -> bool | None:
         return self != ErdHoodFanSpeed.OFF
 
-    def stringify(self, **kwargs):
+    def stringify(self, **kwargs: object):
         return self.name.title()

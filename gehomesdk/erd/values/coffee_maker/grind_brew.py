@@ -11,7 +11,7 @@ class ErdCcmGrindBrewStrength(enum.Enum):
 
     UNKNOWN = 255
 
-    def stringify(self, **kwargs) -> str:
+    def stringify(self, **kwargs: object) -> str:
         return self.name.replace("_", " ").title()
 
 
@@ -28,7 +28,7 @@ class ErdCcmGrindBrewSettings(NamedTuple):
     bloom_time: int = 0
     raw_value: str | None = None
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         return (
             f"cups: {self.number_of_cups}, "
             f"strength: {self.brew_strength.stringify()}, "

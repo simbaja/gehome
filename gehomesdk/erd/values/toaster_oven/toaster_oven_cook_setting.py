@@ -20,7 +20,7 @@ class ToasterOvenCookSetting(NamedTuple):
     preferences: int = 0
     raw_string: str | None = None
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         """Format ToasterOvenCookSetting values nicely."""
         if self.cook_mode is None:
             return None

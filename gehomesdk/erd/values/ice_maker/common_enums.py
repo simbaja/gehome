@@ -14,7 +14,7 @@ class ErdOimStatus(enum.Enum):
 
     UNKNOWN = 255
 
-    def stringify(self, **kwargs):
+    def stringify(self, **kwargs: object):
         return self.name.replace("_"," ").title()
 
 @enum.unique
@@ -26,7 +26,7 @@ class ErdOimLightLevel(enum.Enum):
     def boolify(self) -> bool | None:
         return self != ErdOimLightLevel.OFF
 
-    def stringify(self, **kwargs):
+    def stringify(self, **kwargs: object):
         return self.name.title()
 
 @enum.unique
@@ -37,7 +37,7 @@ class ErdOimFilterStatus(enum.Enum):
     def boolify(self) -> bool | None:
         return self != ErdOimFilterStatus.OK
 
-    def stringify(self, **kwargs):
+    def stringify(self, **kwargs: object):
         return self.name.title()
 
 
@@ -50,5 +50,5 @@ class ErdUcimCleanStatus(enum.Enum):
     def boolify(self) -> bool | None:
         return self != ErdUcimCleanStatus.CLEAN
 
-    def stringify(self, **kwargs):
+    def stringify(self, **kwargs: object):
         return self.name.title()

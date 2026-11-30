@@ -11,6 +11,7 @@ the SmartHQ-specific "send code"/"submit code" endpoints.
 import logging
 from aiohttp import ClientSession
 from dataclasses import dataclass, field
+from typing import Any
 from urllib.parse import urljoin
 
 from ..exception import GeAuthFailedError, GeAuthMfaRequiredError
@@ -40,7 +41,7 @@ class GeLoginResult:
     `GeSmartHqLogin.async_submit_code` before a token is available.
     """
 
-    token: dict | None = None
+    token: dict[str, Any] | None = None
     mfa_required: bool = False
     mfa_methods: list[str] = field(default_factory=list)
 
@@ -129,7 +130,7 @@ class GeSmartHqLogin:
             html = await resp.text()
         self._csrf = extract_csrf_token(html) or self._csrf
 
-    async def async_submit_code(self, code: str) -> dict:
+    async def async_submit_code(self, code: str) -> dict[str, Any]:
         """Submit the verification code; returns the OAuth token dict
         (including ``refresh_token``) on success.
 

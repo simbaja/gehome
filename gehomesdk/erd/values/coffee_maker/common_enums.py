@@ -10,7 +10,7 @@ class ErdCcmBrewStrength(enum.Enum):
 
     UNKNOWN = 255
 
-    def stringify(self, **kwargs):
+    def stringify(self, **kwargs: object):
         return self.name.replace("_"," ").title()
 
 class ErdCcmBrewTemperatureRange(NamedTuple):
@@ -18,7 +18,7 @@ class ErdCcmBrewTemperatureRange(NamedTuple):
     max: int
     raw_value: str
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         return f"min: {self.min}, max: {self.max}"
 
 class ErdCcmBrewSettings(NamedTuple):
@@ -27,5 +27,5 @@ class ErdCcmBrewSettings(NamedTuple):
     brew_temperature: int = 0
     raw_value: str | None = None
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         return f"number of cups: {self.number_of_cups}, srength: {self.brew_strength}, temperature: {self.brew_temperature}"
