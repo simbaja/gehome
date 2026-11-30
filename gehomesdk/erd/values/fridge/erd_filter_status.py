@@ -9,7 +9,7 @@ class ErdFilterStatus(enum.Enum):
     LEAK_DETECTED = "04"
     NA = "FF"
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         if(self == ErdFilterStatus.NA):
             return "N/A"
         return self.name.title()

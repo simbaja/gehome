@@ -12,7 +12,7 @@ class ErdAcFanSetting(enum.Enum):
     HIGH = 8
     HIGH_AUTO = 9
 
-    def stringify(self, **kwargs):
+    def stringify(self, **kwargs: object):
         return self.name.replace("_"," ").title()      
 
 @enum.unique
@@ -27,7 +27,7 @@ class ErdAcOperationMode(enum.Enum):
     SILENT = 7
     DEFAULT = 9
 
-    def stringify(self, **kwargs):
+    def stringify(self, **kwargs: object):
         return self.name.replace("_"," ").title()
 
 @enum.unique
@@ -36,7 +36,7 @@ class ErdAcFilterStatus(enum.Enum):
     CLEAN = 1
     DEFAULT = -1
 
-    def stringify(self, **kwargs):
+    def stringify(self, **kwargs: object):
         return self.name.replace("_"," ").title()
 
     def boolify(self) -> bool | None:
@@ -49,7 +49,7 @@ class ErdAcTurboQuietMode(enum.Enum):
     QUIET = 2
     UNAVAILABLE = 255
 
-    def stringify(self, **kwargs):
+    def stringify(self, **kwargs: object):
         return self.name.replace("_"," ").title()
 
 class ErdAcAvailableModes(NamedTuple):
@@ -63,7 +63,7 @@ class ErdAcAvailableModes(NamedTuple):
     has_fan: bool
     raw_value: str
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         return (
             f"heat: {self.has_heat}, "
             f"dry: {self.has_dry}, "
@@ -84,7 +84,7 @@ class ErdAcAvailableFanSpeeds(NamedTuple):
     has_reserved: bool
     raw_value: str
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         return (
             f"auto: {self.has_auto}, "
             f"high: {self.has_high}, "
@@ -100,7 +100,7 @@ class ErdAcAvailableTurboQuietModes(NamedTuple):
     has_quiet: bool
     raw_value: str
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         return (
             f"normal: {self.has_normal}, "
             f"turbo: {self.has_turbo}, "

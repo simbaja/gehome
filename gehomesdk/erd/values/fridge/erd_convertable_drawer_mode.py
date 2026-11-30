@@ -11,7 +11,7 @@ class ErdConvertableDrawerMode(enum.Enum):
     WINE = "06"
     NA = "FF"
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         if(self == ErdConvertableDrawerMode.NA):
             return "N/A"
         return self.name.title()

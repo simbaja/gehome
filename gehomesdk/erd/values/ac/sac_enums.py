@@ -9,7 +9,7 @@ class ErdSacTargetTemperatureRange(NamedTuple):
     max: int
     raw_value: str
 
-    def stringify(self, **kwargs) -> str | None:
+    def stringify(self, **kwargs: object) -> str | None:
         return f"min: {self.min}, max: {self.max}"
 
 
@@ -19,7 +19,7 @@ class ErdSacSelfCleanSupport(enum.Enum):
     SUPPORTED = 1
     UNKNOWN = 255
 
-    def stringify(self, **kwargs) -> str:
+    def stringify(self, **kwargs: object) -> str:
         return self.name.replace("_", " ").title()
 
 
@@ -32,7 +32,7 @@ class ErdSacSelfCleanReminderDuration(enum.Enum):
     NEVER = 4
     UNKNOWN = 255
 
-    def stringify(self, **kwargs) -> str:
+    def stringify(self, **kwargs: object) -> str:
         labels = {
             ErdSacSelfCleanReminderDuration.HOURS_250: "250 Hours",
             ErdSacSelfCleanReminderDuration.HOURS_500: "500 Hours",
@@ -61,7 +61,7 @@ class ErdSacAlerts(NamedTuple):
             )
         )
 
-    def stringify(self, **kwargs) -> str:
+    def stringify(self, **kwargs: object) -> str:
         active = [
             name
             for flag, name in (
