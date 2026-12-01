@@ -165,9 +165,14 @@ class GeAppliance:
         """
         return self._encoder.get_data_type(erd_code)
 
-    def get_erd_code_options(self, erd_code: ErdCodeType, **kwargs: Any) -> list[str] | None:
-        """Get deduplicated stringified option labels for an enum ErdCode, or None."""
-        return self._encoder.get_erd_code_options(erd_code, **kwargs)
+    def get_erd_code_options(
+        self,
+        erd_code: ErdCodeType,
+        erd_property: str | None = None,
+        **kwargs: Any,
+    ) -> list[str] | None:
+        """Get deduplicated stringified option labels for an enum ErdCode or sub-property, or None."""
+        return self._encoder.get_erd_code_options(erd_code, erd_property=erd_property, **kwargs)
 
     async def async_set_erd_value(self, erd_code: ErdCodeType, value: Any):
         """

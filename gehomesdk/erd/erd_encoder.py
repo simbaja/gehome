@@ -1,6 +1,8 @@
+from collections.abc import Iterable
 import enum
 import logging
-from typing import Any
+import types
+from typing import Any, Union, get_args, get_origin, get_type_hints
 
 from .erd_configuration import ErdConfigurationEntry, _configuration
 from .erd_codes import ErdCode, ErdCodeType
@@ -118,8 +120,64 @@ class ErdEncoder:
         except (ValueError, KeyError):
             return None
 
-    def get_erd_code_options(self, erd_code: ErdCodeType, **kwargs: Any) -> list[str] | None:
-        """Get deduplicated stringified option labels for an enum ErdCode, or None."""
+    @staticmethod
+    def _unwrap_optional(tp: Any) -> Any:
+        origin = get_origin(tp)
+        if origin is Union or origin is types.UnionType:
+            non_none = [arg for arg in get_args(tp) if arg is not type(None)]
+            return non_none[0] if len(non_none) == 1 else None
+        return tp
+
+    def _resolve_property_enum_type(self, root_type: type[Any], erd_property: str) -> type[enum.Enum] | None:
+        if not erd_property:
+            return None
+
+        current_type: Any = self._unwrap_optional(root_type)
+        for segment in erd_property.split("."):
+            attr_name = segment.split("[", 1)[0]
+            if not attr_name or current_type is None:
+                return None
+
+            try:
+                hints = get_type_hints(current_type)
+            except Exception:
+                return None
+
+            if attr_name not in hints:
+                return None
+
+            current_type = self._unwrap_optional(hints[attr_name])
+
+        if isinstance(current_type, type) and issubclass(current_type, enum.Enum):
+            return current_type
+        return None
+
+    def _format_enum_options(self, enum_values: Iterable[enum.Enum], **kwargs: Any) -> list[str]:
+        options: list[str] = []
+        seen: set[str] = set()
+        for member in enum_values:
+            label = self.stringify_value(member, **kwargs)
+            if label is not None and label not in seen:
+                seen.add(label)
+                options.append(label)
+        return options
+
+    def get_erd_code_options(
+        self,
+        erd_code: ErdCodeType,
+        erd_property: str | None = None,
+        **kwargs: Any,
+    ) -> list[str] | None:
+        """Get deduplicated stringified option labels for an enum ErdCode or sub-property, or None."""
+        if erd_property is not None:
+            value_type = self.get_value_type(erd_code)
+            if value_type is None:
+                return None
+            prop_enum = self._resolve_property_enum_type(value_type, erd_property)
+            if prop_enum is None:
+                return None
+            return self._format_enum_options(prop_enum, **kwargs)
+
         erd_code = self.translate_code(erd_code)
         if isinstance(erd_code, str):
             return None
@@ -132,14 +190,7 @@ class ErdEncoder:
         if enum_values is None:
             return None
 
-        options: list[str] = []
-        seen: set[str] = set()
-        for member in enum_values:
-            label = self.stringify_value(member, **kwargs)
-            if label is not None and label not in seen:
-                seen.add(label)
-                options.append(label)
-        return options
+        return self._format_enum_options(enum_values, **kwargs)
     
     def encode_value(self, erd_code: ErdCodeType, value: Any) -> str:
         """

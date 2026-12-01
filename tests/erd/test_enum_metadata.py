@@ -123,3 +123,54 @@ def test_encoder_public_helpers_and_roundtrip_compatibility() -> None:
 
     decoded = encoder.decode_value(ErdCode.ESPRESSO_WATER_HARDNESS, "02")
     assert encoder.encode_value(ErdCode.ESPRESSO_WATER_HARDNESS, decoded) == "02"
+
+
+@pytest.mark.parametrize(
+    ("erd_code", "erd_property", "expected_sample"),
+    [
+        (ErdCode.DISHWASHER_USER_SETTING, "cycle_mode", "Auto"),
+        (ErdCode.ADVANTIUM_COOK_STATUS, "cook_mode", "Convection Bake"),
+        (ErdCode.MICROWAVE_STATE, "status", "Off"),
+    ],
+)
+def test_get_erd_code_options_sub_property_enums(
+    erd_code: ErdCode,
+    erd_property: str,
+    expected_sample: str,
+) -> None:
+    """Compound ERDs expose deduplicated enum options for enum-typed sub-properties."""
+    appliance = _make_appliance("00:00:00:00:00:15")
+    options = appliance.get_erd_code_options(erd_code, erd_property=erd_property)
+
+    assert options is not None
+    assert len(options) > 0
+    assert len(options) == len(set(options))
+    assert expected_sample in options
+
+
+def test_get_erd_code_options_sub_property_index_suffix() -> None:
+    """Bracket index suffixes on property segments are stripped during traversal."""
+    appliance = _make_appliance("00:00:00:00:00:16")
+    options = appliance.get_erd_code_options(ErdCode.DISHWASHER_USER_SETTING, erd_property="cycle_mode[0]")
+    assert options == appliance.get_erd_code_options(ErdCode.DISHWASHER_USER_SETTING, erd_property="cycle_mode")
+
+
+@pytest.mark.parametrize(
+    ("erd_code", "erd_property"),
+    [
+        (ErdCode.DISHWASHER_USER_SETTING, "delay_hours"),
+        (ErdCode.DISHWASHER_USER_SETTING, "raw_value"),
+        (ErdCode.COOKTOP_STATUS, "burners"),
+        (ErdCode.DISHWASHER_USER_SETTING, "nonexistent"),
+        (ErdCode.DISHWASHER_USER_SETTING, "cycle_mode.nonexistent"),
+        (ErdCode.DISHWASHER_USER_SETTING, ""),
+        ("0xffff", "status"),
+    ],
+)
+def test_get_erd_code_options_sub_property_returns_none(
+    erd_code: ErdCode | str,
+    erd_property: str,
+) -> None:
+    """Non-enum sub-properties and invalid/unknown property paths return None."""
+    appliance = _make_appliance("00:00:00:00:00:17")
+    assert appliance.get_erd_code_options(erd_code, erd_property=erd_property) is None
