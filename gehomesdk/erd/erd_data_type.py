@@ -10,4 +10,5 @@ class ErdDataType(enum.IntFlag):
     DATE = auto()
     DATETIME = auto()
     TIMESPAN = auto()
+    ENUM = auto()
 

@@ -1,3 +1,5 @@
+from collections.abc import Iterable
+import enum
 from typing import Any
 
 from .erd_data_type import ErdDataType
@@ -10,13 +12,24 @@ from .values.espresso_maker import (
 from .converters import *
 
 class ErdConfigurationEntry:
-    def __init__(self, erd_code: ErdCode, converter: ErdValueConverter, code_class: ErdCodeClass, data_type: ErdDataType = ErdDataType.STRING) -> None:
+    def __init__(
+        self,
+        erd_code: ErdCode,
+        converter: ErdValueConverter,
+        code_class: ErdCodeClass,
+        data_type: ErdDataType | None = None,
+    ) -> None:
         super().__init__()
         self.erd_code = erd_code
         self.converter = converter
         self.code_class = code_class
         self.converter.erd_code = self.erd_code
-        self.data_type = data_type
+        if data_type is not None:
+            self.data_type = data_type
+        elif isinstance(converter.value_type, type) and issubclass(converter.value_type, enum.Enum):
+            self.data_type = ErdDataType.ENUM
+        else:
+            self.data_type = ErdDataType.STRING
 
     @property
     def can_decode(self) -> bool:
@@ -24,6 +37,15 @@ class ErdConfigurationEntry:
     @property
     def can_encode(self) -> bool:
         return self.converter.can_encode
+    @property
+    def value_type(self) -> type[Any] | None:
+        return self.converter.value_type
+
+    def get_enum_values(self) -> Iterable[enum.Enum] | None:
+        """Return ordered enum members for enum ERDs, or None."""
+        if self.data_type != ErdDataType.ENUM:
+            return None
+        return self.converter.get_enum_values()
 
     def erd_decode(self, value: str) -> Any:
         return self.converter.erd_decode(value)

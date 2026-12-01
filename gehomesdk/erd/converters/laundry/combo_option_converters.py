@@ -14,6 +14,10 @@ class _EnumOptionConverter(ErdReadOnlyConverter):
     _enum_cls: type[Any]
     _default: Any = None
 
+    @property
+    def value_type(self) -> type[Any] | None:
+        return self._enum_cls
+
     def erd_decode(self, value: str):
         try:
             return self._enum_cls(erd_decode_int(value))

@@ -166,6 +166,10 @@ class ErdEspressoEnumConverter(ErdReadWriteConverter):
         super().__init__(erd_code)
         self.enum_type = enum_type
 
+    @property
+    def value_type(self) -> type | None:
+        return self.enum_type
+
     def erd_decode(self, value: str):
         try:
             return self.enum_type(erd_decode_int(_clean(value)))

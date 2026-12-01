@@ -1,3 +1,4 @@
+import enum
 import logging
 from typing import Any
 
@@ -90,6 +91,55 @@ class ErdEncoder:
             return self._registry[erd_code].data_type
         except KeyError:
             return ErdDataType.STRING            
+
+    def get_value_type(self, erd_code: ErdCodeType) -> type[Any] | None:
+        """Get the decoded Python value type for a given ErdCode, if known."""
+        erd_code = self.translate_code(erd_code)
+        if isinstance(erd_code, str):
+            return None
+
+        try:
+            return self._registry[erd_code].value_type
+        except KeyError:
+            return None
+
+    def stringify_value(self, value: Any, **kwargs: Any) -> str | None:
+        """Stringify a decoded ERD value, or return None if it cannot be formatted."""
+        try:
+            if value is None:
+                return None
+
+            stringify_op = getattr(value, "stringify", None)
+            if callable(stringify_op):
+                return value.stringify(**kwargs)
+            if isinstance(value, enum.Enum):
+                return value.name.replace("_", " ").title()
+            return str(value)
+        except (ValueError, KeyError):
+            return None
+
+    def get_erd_code_options(self, erd_code: ErdCodeType, **kwargs: Any) -> list[str] | None:
+        """Get deduplicated stringified option labels for an enum ErdCode, or None."""
+        erd_code = self.translate_code(erd_code)
+        if isinstance(erd_code, str):
+            return None
+
+        try:
+            enum_values = self._registry[erd_code].get_enum_values()
+        except KeyError:
+            return None
+
+        if enum_values is None:
+            return None
+
+        options: list[str] = []
+        seen: set[str] = set()
+        for member in enum_values:
+            label = self.stringify_value(member, **kwargs)
+            if label is not None and label not in seen:
+                seen.add(label)
+                options.append(label)
+        return options
     
     def encode_value(self, erd_code: ErdCodeType, value: Any) -> str:
         """

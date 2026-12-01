@@ -5,7 +5,14 @@ import logging
 from weakref import WeakValueDictionary
 from typing import Any, TYPE_CHECKING
 
-from .erd import ErdCode, ErdCodeType, ErdCodeClass, ErdApplianceType, ErdEncoder, ErdDataType
+from .erd import (
+    ErdCode, 
+    ErdCodeType, 
+    ErdCodeClass, 
+    ErdApplianceType, 
+    ErdEncoder, 
+    ErdDataType,
+)
 from .redact import redact_identifier
 
 if TYPE_CHECKING:
@@ -158,6 +165,10 @@ class GeAppliance:
         """
         return self._encoder.get_data_type(erd_code)
 
+    def get_erd_code_options(self, erd_code: ErdCodeType, **kwargs: Any) -> list[str] | None:
+        """Get deduplicated stringified option labels for an enum ErdCode, or None."""
+        return self._encoder.get_erd_code_options(erd_code, **kwargs)
+
     async def async_set_erd_value(self, erd_code: ErdCodeType, value: Any):
         """
         Send a new erd value to the appliance.
@@ -215,20 +226,7 @@ class GeAppliance:
         By default, enums are stringified using their title-cased name (after replacing 
         underscores)
         """
-
-        try:
-            if value is None:
-                return None
-
-            stringify_op = getattr(value, "stringify", None)
-            if callable(stringify_op):
-                return value.stringify(**kwargs)
-            elif isinstance(value, enum.Enum):
-                return value.name.replace("_"," ").title()
-            else:
-                return str(value)
-        except (ValueError, KeyError):
-            return None
+        return self._encoder.stringify_value(value, **kwargs)
 
     def boolify_erd_value(self, value: Any) -> bool | None:
         """
@@ -252,8 +250,8 @@ class GeAppliance:
     def to_diagnostic_dict(self) -> dict[str, Any]:
         """Return a JSON-friendly diagnostic snapshot with redacted identifiers."""
         properties: dict[str, dict[str, Any]] = {}
-        for code in sorted(self._property_cache, key=lambda c: c.name if isinstance(c, ErdCode) else str(c)):
-            key = code.name if isinstance(code, ErdCode) else str(code)
+        for code in sorted(self._property_cache, key=lambda c: c.name if isinstance(c, ErdCode) else c):
+            key = code.name if isinstance(code, ErdCode) else code
             val = self._property_cache[code]
             raw = self._raw_property_cache.get(code)
             if code == ErdCode.SERIAL_NUMBER and isinstance(val, str):
