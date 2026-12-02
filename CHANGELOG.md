@@ -1,6 +1,6 @@
 # GE Home SDK Changelog
 
-## 2026.11.0
+## 2026.12.0
 
 - Added `LAUNDRY_WASHER_SMART_DISPENSE_ADJUSTABILITY_REQUEST` (0x20c1) and write support on `ErdSmartDispenseAdjustabilityOptionConverter` (simbaja/ha_gehome#581)
 - Added `CLOCK_TIME` (0x0005) `ErdClockTimeConverter` and configuration entry decoding/encoding 3-byte `HH:MM:SS` payloads as `datetime.time | None`
