@@ -4,7 +4,7 @@ import json
 import logging
 import ssl
 
-from aiohttp import ClientTimeout
+from aiohttp import ClientError, ClientTimeout
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.protocol import State
 from websockets.exceptions import WebSocketException, ConnectionClosed
@@ -21,14 +21,22 @@ from ..exception import (
     GeRequestError,
 )
 from ..ge_appliance import GeAppliance
+from ..redact import redact_urls_in_text
 
 from .async_helpers import CancellableAsyncIterator
 from .base_client import GeBaseClient
 from .const import (
     API_URL,
+    CLIENT_BACKOFF_FACTOR,
+    CLIENT_MAX_RETRIES,
+    CLIENT_MAX_RETRY_INTERVAL,
+    CLIENT_RETRY_INTERVAL,
+    CLIENT_TOKEN_REFRESH_BUFFER,
     EVENT_ADD_APPLIANCE, 
+    EVENT_APPLIANCE_NOTIFICATION_RECEIVED,
     EVENT_APPLIANCE_STATE_CHANGE,
     EVENT_APPLIANCE_UPDATE_RECEIVED,
+    EVENT_COMMAND_RESPONSE,
     EVENT_GOT_APPLIANCE_LIST,
     EVENT_GOT_APPLIANCE_FEATURES,
 )
@@ -38,6 +46,8 @@ ALL_ERD = "allErd"
 API_HOST = API_URL[8:]  # Drop the https://
 LIST_APPLIANCES = "List-appliances"
 REQUEST_FEATURES = "Request-features"
+REQUEST_MESSAGES = "Request-messages"
+SEND_COMMAND = "sendCommand"
 SET_ERD = "setErd"
 
 KEEPALIVE_TIMEOUT = 30
@@ -75,8 +85,25 @@ class GeWebsocketClient(GeBaseClient):
             list_frequency: int | None = LIST_APPLIANCES_FREQUENCY, 
             ssl_context: ssl.SSLContext | None = None,
             refresh_token: str | None = None,
+            max_retries: int | None = CLIENT_MAX_RETRIES,
+            retry_interval: float = CLIENT_RETRY_INTERVAL,
+            max_retry_interval: float = CLIENT_MAX_RETRY_INTERVAL,
+            backoff_factor: float = CLIENT_BACKOFF_FACTOR,
+            proactive_token_refresh: bool = True,
+            token_refresh_buffer: float = CLIENT_TOKEN_REFRESH_BUFFER,
             ):
-        super().__init__(username, password, region, event_loop, refresh_token=refresh_token)
+        super().__init__(
+            username,
+            password,
+            region,
+            event_loop,
+            refresh_token=refresh_token,
+            max_retries=max_retries,
+            retry_interval=retry_interval,
+            max_retry_interval=max_retry_interval,
+            backoff_factor=backoff_factor,
+            token_refresh_buffer=token_refresh_buffer,
+        )
         self._endpoint: str | None = None
         self._socket: ClientConnection | None = None
         self._pending_erds: dict[tuple[str, str], str]  = {}
@@ -84,6 +111,7 @@ class GeWebsocketClient(GeBaseClient):
         self._keepalive_fut: asyncio.Future | None = None
         self._list_frequency: int | None = list_frequency
         self._list_fut: asyncio.Future | None = None
+        self._proactive_token_refresh = proactive_token_refresh
         # Built lazily in _async_ensure_ssl_context(): ssl.create_default_context()
         # reads the system trust store from disk and is synchronous, so calling
         # it here would block the event loop for however long that disk read
@@ -179,8 +207,11 @@ class GeWebsocketClient(GeBaseClient):
                         except GeRequestError:
                             _LOGGER.exception("Could not process request")
 
-            except WebSocketException:
-                _LOGGER.error("Unknown error reading socket")
+            except WebSocketException as err:
+                _LOGGER.error(
+                    "Unknown error reading socket: %s",
+                    redact_urls_in_text(str(err)),
+                )
             except RuntimeError as err:
                 #do nothing if it's a StopAsyncIteration, we just stopped the iteration
                 #as part of the disconnect
@@ -198,7 +229,29 @@ class GeWebsocketClient(GeBaseClient):
             await self._teardown_futures()
             await self._disconnect()
             
-    async def async_send_command(self, appliance: GeAppliance, cmd: str, data=[]) -> None:
+    async def _send_api_request(
+        self,
+        method: str,
+        path: str,
+        msg_id: str,
+        body: dict[str, Any] | None = None,
+    ) -> None:
+        """Build and send a `websocket#api` request frame."""
+        msg_dict: dict[str, Any] = {
+            "kind": "websocket#api",
+            "action": "api",
+            "host": API_HOST,
+            "method": method,
+            "path": path,
+            "id": msg_id,
+        }
+        if body is not None:
+            msg_dict["body"] = body
+        await self._send_dict(msg_dict)
+
+    async def async_send_command(
+        self, appliance: GeAppliance, cmd: str, data: list[Any] | None = None
+    ) -> None:
         '''
         Send command via websocket
         '''
@@ -217,16 +270,12 @@ class GeWebsocketClient(GeBaseClient):
             "delay": 0,
         }
 
-        msg_dict = {
-            "kind": "websocket#api",
-            "action": "api",
-            "host": API_HOST,
-            "method": "POST",
-            "path": f"/v1/appliance/{mac_addr}/control/{cmd}",
-            "id": "",
-            "body": request_body,
-        }
-        await self._send_dict(msg_dict)
+        await self._send_api_request(
+            "POST",
+            f"/v1/appliance/{mac_addr}/control/{cmd}",
+            f"{mac_addr}-{SEND_COMMAND}-{cmd}",
+            body=request_body,
+        )
 
     async def async_set_erd_value(self, appliance: GeAppliance, erd_code: ErdCodeType, erd_value: Any) -> None:
         if isinstance(erd_code, ErdCode):
@@ -247,56 +296,40 @@ class GeWebsocketClient(GeBaseClient):
             "delay": 0,
         }
 
-        msg_dict = {
-            "kind": "websocket#api",
-            "action": "api",
-            "host": API_HOST,
-            "method": "POST",
-            "path": f"/v1/appliance/{mac_addr}/erd/{raw_erd_code}",
-            "id": f"{mac_addr}-{SET_ERD}-{raw_erd_code}",
-            "body": request_body,
-        }
         self._pending_erds[(mac_addr, raw_erd_code)] = erd_value
-        await self._send_dict(msg_dict)
+        await self._send_api_request(
+            "POST",
+            f"/v1/appliance/{mac_addr}/erd/{raw_erd_code}",
+            f"{mac_addr}-{SET_ERD}-{raw_erd_code}",
+            body=request_body,
+        )
 
     async def async_request_update(self, appliance: GeAppliance) -> None:
         """Request an appliance send a full update."""
         _LOGGER.debug("Requesting update for client %s", appliance.mac_addr)
-        msg_dict = {
-            "kind": "websocket#api",
-            "action": "api",
-            "host": API_HOST,
-            "method": "GET",
-            "path": f"/v1/appliance/{appliance.mac_addr}/erd",
-            "id": f"{appliance.mac_addr}-{ALL_ERD}"
-        }
-        await self._send_dict(msg_dict)
+        await self._send_api_request(
+            "GET",
+            f"/v1/appliance/{appliance.mac_addr}/erd",
+            f"{appliance.mac_addr}-{ALL_ERD}",
+        )
 
     async def async_request_message(self, appliance: GeAppliance) -> None:
         """Request an appliance get notification history"""
         _LOGGER.debug("Requesting notification history for client %s", appliance.mac_addr)
-        msg_dict = {
-            "kind": "websocket#api",
-            "action": "api",
-            "host": API_HOST,
-            "method": "GET",
-            "path": f"/v1/appliance/{appliance.mac_addr}/message",
-            "id": f"{appliance.mac_addr}"
-        }
-        await self._send_dict(msg_dict)
+        await self._send_api_request(
+            "GET",
+            f"/v1/appliance/{appliance.mac_addr}/message",
+            f"{appliance.mac_addr}-{REQUEST_MESSAGES}",
+        )
 
     async def async_request_features(self, appliance: GeAppliance) -> None:
         """Request an appliance send features."""
         _LOGGER.debug("Requesting features for client %s", appliance.mac_addr)
-        msg_dict = {
-            "kind": "websocket#api",
-            "action": "api",
-            "host": API_HOST,
-            "method": "GET",
-            "path": f"/v1/appliance/{appliance.mac_addr}/feature",
-            "id": f"{REQUEST_FEATURES}"
-        }
-        await self._send_dict(msg_dict)
+        await self._send_api_request(
+            "GET",
+            f"/v1/appliance/{appliance.mac_addr}/feature",
+            REQUEST_FEATURES,
+        )
 
     def _setup_futures(self) -> None:
         loop = self.loop
@@ -318,15 +351,21 @@ class GeWebsocketClient(GeBaseClient):
         self._keepalive_fut = None
         self._list_fut = None
 
-    async def _disconnect(self) -> None:
-        """Disconnect and cleanup."""
+    async def _close_socket(self, *, clear: bool = False, quiet: bool = False) -> None:
+        """Close the active WebSocket if open, optionally clearing the reference."""
         ws = self._socket
         if ws is not None and ws.state != State.CLOSED:
             try:
                 await ws.close()
             except Exception as err:
-                _LOGGER.warning("Error closing websocket: %s", err)
-        self._socket = None
+                if not quiet:
+                    _LOGGER.warning("Error closing websocket: %s", redact_urls_in_text(str(err)))
+        if clear:
+            self._socket = None
+
+    async def _disconnect(self) -> None:
+        """Disconnect and cleanup."""
+        await self._close_socket(clear=True)
 
     async def _process_pending_erd(self, message_id: str) -> None:
         id_parts = message_id.split("-")
@@ -360,19 +399,31 @@ class GeWebsocketClient(GeBaseClient):
             raise GeRequestError(message, message_dict.get("code"), message_dict.get("reason"))
 
         _LOGGER.debug("WSS Message received: %s", message_dict)
-        if kind.lower() == "publish#erd":
+        kind_lower = kind.lower()
+        if kind_lower == "publish#erd":
             await self._process_erd_update(message_dict)
-        elif kind.lower() == "websocket#api":
+        elif kind_lower.startswith("publish#alert") or kind_lower in (
+            "publish#message",
+            "publish#notification",
+        ):
+            await self._process_notification_push(message_dict)
+        elif kind_lower == "websocket#api":
             try:
                 message_id = message_dict["id"]
             except KeyError:
                 return
+            body = message_dict.get("body")
+            body_kind = body.get("kind") if isinstance(body, dict) else None
             if message_id == LIST_APPLIANCES:
                 await self._process_appliance_list(message_dict)
             elif message_id == REQUEST_FEATURES:
                 await self._process_appliance_features(message_dict)
             elif f"-{SET_ERD}-" in message_id:
                 await self._process_pending_erd(message_id)
+            elif f"-{SEND_COMMAND}-" in message_id:
+                await self._process_command_response(message_dict)
+            elif f"-{REQUEST_MESSAGES}" in message_id or body_kind == "appliance#messageList":
+                await self._process_appliance_messages(message_dict)
             elif f"-{ALL_ERD}" in message_id:
                 await self._process_cache_update(message_dict)
             else:
@@ -492,6 +543,42 @@ class GeWebsocketClient(GeBaseClient):
         updates = {i["erd"]: i["value"] for i in body["items"]}
         await self._update_appliance_state(mac_addr, updates)
 
+    async def _process_command_response(self, message_dict: dict[str, Any]) -> None:
+        """Process a response to a websocket command."""
+        message_id = str(message_dict.get("id", ""))
+        parts = message_id.split("-", 2)
+        mac_addr = parts[0].upper() if parts else ""
+        cmd = parts[2] if len(parts) > 2 else ""
+        body = message_dict.get("body")
+        appliance = self.appliances.get(mac_addr)
+        _LOGGER.debug("Command response for %s (%s): %s", mac_addr, cmd, body)
+        await self.async_event(EVENT_COMMAND_RESPONSE, [appliance, cmd, body])
+
+    async def _process_appliance_messages(self, message_dict: dict[str, Any]) -> None:
+        """Process notification/message history returned by GET /v1/appliance/{mac}/message."""
+        body = message_dict.get("body")
+        if not isinstance(body, dict):
+            return
+        mac_addr = str(body.get("applianceId") or "").upper()
+        if not mac_addr:
+            message_id = str(message_dict.get("id", ""))
+            mac_addr = message_id.split("-", 1)[0].upper()
+        appliance = self.appliances.get(mac_addr)
+        _LOGGER.debug("Received notification history for %s: %s", mac_addr, body)
+        await self.async_event(EVENT_APPLIANCE_NOTIFICATION_RECEIVED, [appliance, body])
+
+    async def _process_notification_push(self, message_dict: dict[str, Any]) -> None:
+        """Process an incoming push alert/notification message."""
+        item = message_dict.get("item")
+        body = message_dict.get("body")
+        source = item if isinstance(item, dict) else (body if isinstance(body, dict) else message_dict)
+        mac_addr = str(
+            source.get("applianceId") or message_dict.get("applianceId") or ""
+        ).upper()
+        appliance = self.appliances.get(mac_addr) if mac_addr else None
+        _LOGGER.debug("Received push notification for %s: %s", mac_addr, message_dict)
+        await self.async_event(EVENT_APPLIANCE_NOTIFICATION_RECEIVED, [appliance, message_dict])
+
     async def _process_erd_update(self, message_dict: dict) -> None:
         """
         Process an ERD update (pseudo-HTTP PUBLISH).
@@ -547,11 +634,39 @@ class GeWebsocketClient(GeBaseClient):
         except ConnectionClosed:
             _LOGGER.info("Tried to send a message, but connection already closed.")
 
+    async def _proactive_refresh_and_rotate(self) -> None:
+        """Refresh expiring credentials and trigger an immediate socket rotation."""
+        if self._session is None:
+            return
+        _LOGGER.debug("Proactively refreshing credentials before token expiry")
+        try:
+            await self.async_refresh_credentials()
+        except GeAuthFailedError as err:
+            # Record fatal auth error and close the socket so async_run_client() propagates it.
+            self._last_error = err
+            await self._close_socket(quiet=True)
+            return
+        except (ClientError, asyncio.TimeoutError, GeGeneralServerError, GeRequestError) as err:
+            _LOGGER.warning(
+                "Proactive credential refresh failed, will retry later: %s",
+                redact_urls_in_text(str(err)),
+            )
+            return
+
+        self._reconnect_immediately = True
+        await self._close_socket(quiet=True)
+
     async def _keep_alive(self, keepalive: int = KEEPALIVE_TIMEOUT) -> None:
         """Send periodic pings to keep the connection alive."""
+        refresh_buffer = max(self._token_refresh_buffer, float(keepalive))
         while self.available:
             await asyncio.sleep(keepalive)
             if self.available:
+                if self._proactive_token_refresh and self.is_token_expiring_soon(
+                    buffer_seconds=refresh_buffer
+                ):
+                    await self._proactive_refresh_and_rotate()
+                    return
                 _LOGGER.debug("Sending keepalive ping")
                 await self._send_ping()
 
@@ -579,15 +694,7 @@ class GeWebsocketClient(GeBaseClient):
 
     async def _get_appliance_list(self) -> None:
         """Request the list of appliances on this account."""
-        msg_dict = {
-            "kind": "websocket#api",
-            "action": "api",
-            "host": API_HOST,
-            "method": "GET",
-            "path": "/v1/appliance",
-            "id": LIST_APPLIANCES,
-        }
-        await self._send_dict(msg_dict)
+        await self._send_api_request("GET", "/v1/appliance", LIST_APPLIANCES)
 
     async def _send_ping(self) -> None:
         """Send a ping."""

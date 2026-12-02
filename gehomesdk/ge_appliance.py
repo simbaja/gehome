@@ -76,8 +76,8 @@ class GeAppliance:
         await self.client.async_request_update(self)
 
     async def async_request_features(self):
-        """Request the appliance send a full state update"""
-        await self.client.async_request_update(self)
+        """Request the appliance send its supported features."""
+        await self.client.async_request_features(self)
 
     def set_available(self):
         _LOGGER.info("%s marked available", self.mac_addr)

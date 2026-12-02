@@ -18,16 +18,21 @@ from ..exception import (
     GeRequestError,
 )
 from ..ge_appliance import GeAppliance
+from ..redact import redact_urls_in_text
 from .async_login_flows import async_get_oauth2_token, async_refresh_oauth2_token
 from .const import (
+    CLIENT_BACKOFF_FACTOR,
+    CLIENT_MAX_RETRIES,
+    CLIENT_MAX_RETRY_INTERVAL,
+    CLIENT_RETRY_INTERVAL,
+    CLIENT_TOKEN_REFRESH_BUFFER,
     EVENT_APPLIANCE_INITIAL_UPDATE,
     EVENT_APPLIANCE_AVAILABLE,
     EVENT_APPLIANCE_UNAVAILABLE, 
     EVENT_CONNECTED, 
     EVENT_DISCONNECTED, 
     EVENT_STATE_CHANGED,
-    MAX_RETRIES, 
-    RETRY_INTERVAL,
+    EVENT_TOKEN_REFRESHED,
 )
 from .states import GeClientState
 
@@ -45,6 +50,11 @@ class GeBaseClient(metaclass=abc.ABCMeta):
         region: str = "US",
         event_loop: asyncio.AbstractEventLoop | None = None,
         refresh_token: str | None = None,
+        max_retries: int | None = CLIENT_MAX_RETRIES,
+        retry_interval: float = CLIENT_RETRY_INTERVAL,
+        max_retry_interval: float = CLIENT_MAX_RETRY_INTERVAL,
+        backoff_factor: float = CLIENT_BACKOFF_FACTOR,
+        token_refresh_buffer: float = CLIENT_TOKEN_REFRESH_BUFFER,
     ):
         self.account_username = username
         self.account_password = password
@@ -60,6 +70,14 @@ class GeBaseClient(metaclass=abc.ABCMeta):
         # challenge for accounts that have it enabled.
         self._refresh_token: str | None = refresh_token
         self._token_expiration_time = datetime.now()
+
+        self._max_retries = max_retries
+        self._retry_interval = retry_interval
+        self._max_retry_interval = max_retry_interval
+        self._backoff_factor = backoff_factor
+        self._token_refresh_buffer = token_refresh_buffer
+        self._last_error: Exception | None = None
+        self._reconnect_immediately = False
 
         self._state = GeClientState.INITIALIZING
         self._disconnect_requested = asyncio.Event()
@@ -87,6 +105,21 @@ class GeBaseClient(metaclass=abc.ABCMeta):
         (possibly MFA) login on the next reconnect.
         """
         return self._refresh_token
+
+    @property
+    def last_error(self) -> Exception | None:
+        """The last fatal error encountered during client execution or reconnect."""
+        return self._last_error
+
+    @property
+    def token_expiration_time(self) -> datetime:
+        """The approximate time at which the current access token should be refreshed."""
+        return self._token_expiration_time
+
+    @property
+    def is_token_expired(self) -> bool:
+        """Whether the current access token is missing or past its refresh threshold."""
+        return self.is_token_expiring_soon(buffer_seconds=0)
 
     @property
     def appliances(self) -> dict[str, GeAppliance]:
@@ -160,63 +193,103 @@ class GeBaseClient(metaclass=abc.ABCMeta):
     async def async_run_client(self):
         #reset the disconnect event
         self._disconnect_requested.clear()
+        self._last_error = None
+        self._reconnect_immediately = False
 
         _LOGGER.info('Starting GE Appliances client')
-        while not self._disconnect_requested.is_set():
-            if self._retries_since_last_connect > MAX_RETRIES:
-                _LOGGER.debug("Tried auto-reconnecting %s times, giving up.", MAX_RETRIES)
-                break
-            try:
-                await self._async_run_client()
-            except GeNeedsReauthenticationError:
-                _LOGGER.info('Reauthentication needed')
-            except GeRequestError as err:
-                _LOGGER.info("Error executing request %s", err)
-            except Exception as err:
-                if not self._has_successful_connect:
-                    _LOGGER.warning("Unhandled exception on first connect attempt: %s, disconnecting", err)
+        try:
+            while not self._disconnect_requested.is_set():
+                if self._max_retries is not None and self._retries_since_last_connect > self._max_retries:
+                    _LOGGER.debug("Tried auto-reconnecting %s times, giving up.", self._max_retries)
                     break
-                _LOGGER.exception(err)
-                _LOGGER.info('Unhandled exception while running client, ignoring and restarting')
-
-            if self._disconnect_requested.is_set():
-                break
-
-            refreshed = False
-            while (
-                not self._disconnect_requested.is_set()
-                and self._retries_since_last_connect <= MAX_RETRIES
-            ):
-                await self._set_state(GeClientState.DROPPED)
-                await self._set_state(GeClientState.WAITING)
-                _LOGGER.debug('Waiting before reconnecting')
-                await asyncio.sleep(RETRY_INTERVAL)
-                _LOGGER.debug('Refreshing authentication before reconnecting')
                 try:
-                    await self.async_do_refresh_login_flow()
-                    refreshed = True
-                    break
-                except (ClientError, asyncio.TimeoutError, GeGeneralServerError, GeRequestError) as err:
-                    # Transient network/server errors during reconnect should not kill the loop
-                    _LOGGER.warning("Transient error refreshing authentication, will retry: %s", err)
-                    self._retries_since_last_connect += 1
+                    await self._async_run_client()
+                except GeNeedsReauthenticationError:
+                    _LOGGER.info('Reauthentication needed')
+                except GeAuthFailedError as err:
+                    self._last_error = err
+                    raise
+                except GeRequestError as err:
+                    _LOGGER.info("Error executing request %s", redact_urls_in_text(str(err)))
                 except Exception as err:
-                    # if there was an auth or fatal error refreshing the authentication, stop and disconnect the client
-                    _LOGGER.warning("Error refreshing authentication: %s", err)
+                    safe_err = redact_urls_in_text(str(err))
+                    if not self._has_successful_connect:
+                        _LOGGER.warning("Unhandled exception on first connect attempt: %s, disconnecting", safe_err)
+                        self._last_error = err
+                        break
+                    _LOGGER.exception("Unhandled exception while running client: %s", safe_err)
+                    _LOGGER.info('Unhandled exception while running client, ignoring and restarting')
+
+                if self._disconnect_requested.is_set():
                     break
 
-            if not refreshed:
-                break
+                last_error = self._last_error
+                if isinstance(last_error, GeAuthFailedError):
+                    raise last_error
 
-            self._retries_since_last_connect += 1
+                if self._reconnect_immediately:
+                    self._reconnect_immediately = False
+                    _LOGGER.debug('Reconnecting immediately with refreshed credentials')
+                    continue
 
-        #initiate the disconnection            
-        await self.disconnect()
+                if not await self._async_wait_and_refresh():
+                    break
+
+                self._retries_since_last_connect += 1
+        finally:
+            #initiate the disconnection            
+            await self.disconnect()
 
     @abc.abstractmethod
     async def _async_run_client(self) -> None:
         """ Internal method to run the client """
         pass
+
+    async def _async_wait_and_refresh(self) -> bool:
+        """Wait with backoff and refresh credentials before reconnecting.
+
+        Returns True if credentials were refreshed and the client should reconnect,
+        or False if retries were exhausted, disconnect was requested, or a non-auth
+        error prevented refresh. Raises GeAuthFailedError on fatal auth errors.
+        """
+        while (
+            not self._disconnect_requested.is_set()
+            and (self._max_retries is None or self._retries_since_last_connect <= self._max_retries)
+        ):
+            await self._set_state(GeClientState.DROPPED)
+            await self._set_state(GeClientState.WAITING)
+            delay = self._get_retry_delay()
+            _LOGGER.debug('Waiting %.1fs before reconnecting', delay)
+            await asyncio.sleep(delay)
+            _LOGGER.debug('Refreshing authentication before reconnecting')
+            try:
+                await self.async_do_refresh_login_flow()
+                return True
+            except (ClientError, asyncio.TimeoutError, GeGeneralServerError, GeRequestError) as err:
+                # Transient network/server errors during reconnect should not kill the loop
+                _LOGGER.warning(
+                    "Transient error refreshing authentication, will retry: %s",
+                    redact_urls_in_text(str(err)),
+                )
+                self._retries_since_last_connect += 1
+            except GeAuthFailedError as err:
+                self._last_error = err
+                raise
+            except Exception as err:
+                self._last_error = err
+                _LOGGER.warning(
+                    "Error refreshing authentication: %s",
+                    redact_urls_in_text(str(err)),
+                )
+                return False
+
+        return False
+
+    def _get_retry_delay(self) -> float:
+        """Compute the delay before the next reconnect attempt with exponential backoff."""
+        exponent = max(0, self._retries_since_last_connect + 1)
+        delay = self._retry_interval * (self._backoff_factor ** exponent)
+        return float(min(delay, self._max_retry_interval))
 
     @abc.abstractmethod
     async def async_set_erd_value(self, appliance: GeAppliance, erd_code: ErdCodeType, erd_value: Any) -> None:
@@ -275,10 +348,53 @@ class GeBaseClient(metaclass=abc.ABCMeta):
         self.credentials = await self._async_do_refresh_login_flow()
         return self.credentials
 
+    def is_token_expiring_soon(self, buffer_seconds: float | None = None) -> bool:
+        """Return True if the access token is missing or within `buffer_seconds` of expiry."""
+        buffer = self._token_refresh_buffer if buffer_seconds is None else buffer_seconds
+        return (
+            self._access_token is None
+            or datetime.now() + timedelta(seconds=buffer) >= self._token_expiration_time
+        )
+
+    async def async_refresh_credentials(self) -> dict[str, str]:
+        """Proactively refresh OAuth2 and client credentials."""
+        return await self.async_do_refresh_login_flow()
+
+    async def async_ensure_valid_token(
+        self, buffer_seconds: float | None = None
+    ) -> bool:
+        """Refresh credentials if the access token is missing or near expiry.
+
+        Returns True if a refresh was performed, False if the token is still valid.
+        """
+        if not self.is_token_expiring_soon(buffer_seconds=buffer_seconds):
+            return False
+        await self.async_refresh_credentials()
+        return True
+
     @abc.abstractmethod
     async def _async_do_refresh_login_flow(self) -> dict[str, str]:
         """Internal refresh login flow"""
         pass
+
+    async def _store_oauth_token(
+        self, oauth_token: dict[str, Any], *, require_refresh_token: bool = False
+    ) -> None:
+        """Persist OAuth2 token fields and notify listeners of token updates."""
+        try:
+            self._access_token = oauth_token['access_token']
+            self._token_expiration_time = datetime.now() + timedelta(
+                seconds=(oauth_token['expires_in'] - 120)
+            )
+            self._refresh_token = (
+                oauth_token['refresh_token']
+                if require_refresh_token
+                else oauth_token.get('refresh_token', self._refresh_token)
+            )
+        except KeyError:
+            raise GeAuthFailedError(f'Failed to get a token: {oauth_token}')
+
+        await self.async_event(EVENT_TOKEN_REFRESHED, self._refresh_token)
 
     async def _async_get_oauth2_token(self) -> dict:
         """Get the OAuth2 token based on the username and password"""
@@ -294,13 +410,7 @@ class GeBaseClient(metaclass=abc.ABCMeta):
             self.account_password, 
             self.account_region)
 
-        try:
-            self._access_token = oauth_token['access_token']
-            self._token_expiration_time = datetime.now() + timedelta(seconds=(oauth_token['expires_in'] - 120))
-            self._refresh_token = oauth_token['refresh_token']
-        except KeyError:
-            raise GeAuthFailedError(f'Failed to get a token: {oauth_token}')
-        
+        await self._store_oauth_token(oauth_token, require_refresh_token=True)
         return oauth_token
 
     async def _async_refresh_oauth2_token(self) -> None:
@@ -325,12 +435,7 @@ class GeBaseClient(metaclass=abc.ABCMeta):
             # No refresh token, do full login
             oauth_token = await self._async_get_oauth2_token()
 
-        try:
-            self._access_token = oauth_token['access_token']
-            self._token_expiration_time = datetime.now() + timedelta(seconds=(oauth_token['expires_in'] - 120))
-            self._refresh_token = oauth_token.get('refresh_token', self._refresh_token)
-        except KeyError:
-            raise GeAuthFailedError(f'Failed to get a token: {oauth_token}')
+        await self._store_oauth_token(oauth_token)
 
     async def _maybe_trigger_appliance_init_event(self, data: tuple[GeAppliance, dict[ErdCodeType, Any]]) -> None:
         """

@@ -112,3 +112,4 @@ A feature or fix is complete only when:
 * [ ] Full suite passes: `.venv\Scripts\python.exe -m pytest -q`.
 * [ ] Lint check passes: `.venv\Scripts\python.exe -m ruff check gehomesdk tests`.
 * [ ] Workspace type check passes: `pyright`.
+* [ ] Pyrefly check passes: `.venv\Scripts\pyrefly.exe check`.

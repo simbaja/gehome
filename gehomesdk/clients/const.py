@@ -24,8 +24,12 @@ MFA_SENDTOTP_PATH = "/account/active/security/verify/sendtotp"
 MFA_SENDTOTP_PROCESS_PATH = "/account/active/security/verify/sendtotp/process?emailType=MFA_VERIFICATION"
 MFA_VERIFY_PATH = "/account/active/security/verify/totpcode/process"
 
-MAX_RETRIES = 1
-RETRY_INTERVAL = 10
+# Client connection, retry, and token refresh defaults
+CLIENT_MAX_RETRIES = 3
+CLIENT_RETRY_INTERVAL = 5
+CLIENT_MAX_RETRY_INTERVAL = 60
+CLIENT_BACKOFF_FACTOR = 2.0
+CLIENT_TOKEN_REFRESH_BUFFER = 60
 
 EVENT_ADD_APPLIANCE = "add_appliance"
 EVENT_APPLIANCE_INITIAL_UPDATE = "appliance_got_type"
@@ -34,8 +38,10 @@ EVENT_APPLIANCE_AVAILABLE = "appliance_available"
 EVENT_APPLIANCE_UNAVAILABLE = "appliance_unavailable"
 EVENT_APPLIANCE_UPDATE_RECEIVED = "appliance_update_received"
 EVENT_APPLIANCE_NOTIFICATION_RECEIVED = "appliance_notification_received"
+EVENT_COMMAND_RESPONSE = "command_response"
 EVENT_CONNECTED = "connected"
 EVENT_DISCONNECTED = "disconnected"
 EVENT_GOT_APPLIANCE_LIST = "got_appliance_list"
 EVENT_GOT_APPLIANCE_FEATURES = "got_appliance_features"
 EVENT_STATE_CHANGED = "state_changed"
+EVENT_TOKEN_REFRESHED = "token_refreshed"
