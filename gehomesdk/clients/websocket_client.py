@@ -21,7 +21,7 @@ from ..exception import (
     GeRequestError,
 )
 from ..ge_appliance import GeAppliance
-from ..redact import redact_urls_in_text
+from ..redact import redact_identifier, redact_payload, redact_urls_in_text
 
 from .async_helpers import CancellableAsyncIterator
 from .base_client import GeBaseClient
@@ -306,7 +306,7 @@ class GeWebsocketClient(GeBaseClient):
 
     async def async_request_update(self, appliance: GeAppliance) -> None:
         """Request an appliance send a full update."""
-        _LOGGER.debug("Requesting update for client %s", appliance.mac_addr)
+        _LOGGER.debug("Requesting update for client %s", redact_identifier(appliance.mac_addr))
         await self._send_api_request(
             "GET",
             f"/v1/appliance/{appliance.mac_addr}/erd",
@@ -315,7 +315,10 @@ class GeWebsocketClient(GeBaseClient):
 
     async def async_request_message(self, appliance: GeAppliance) -> None:
         """Request an appliance get notification history"""
-        _LOGGER.debug("Requesting notification history for client %s", appliance.mac_addr)
+        _LOGGER.debug(
+            "Requesting notification history for client %s",
+            redact_identifier(appliance.mac_addr),
+        )
         await self._send_api_request(
             "GET",
             f"/v1/appliance/{appliance.mac_addr}/message",
@@ -324,7 +327,7 @@ class GeWebsocketClient(GeBaseClient):
 
     async def async_request_features(self, appliance: GeAppliance) -> None:
         """Request an appliance send features."""
-        _LOGGER.debug("Requesting features for client %s", appliance.mac_addr)
+        _LOGGER.debug("Requesting features for client %s", redact_identifier(appliance.mac_addr))
         await self._send_api_request(
             "GET",
             f"/v1/appliance/{appliance.mac_addr}/feature",
@@ -389,7 +392,8 @@ class GeWebsocketClient(GeBaseClient):
         try:
             kind = message_dict['kind']
         except KeyError:
-            _LOGGER.debug("Could not get message kind, skipping message: %s", message_dict)
+            if _LOGGER.isEnabledFor(logging.DEBUG):
+                _LOGGER.debug("Could not get message kind, skipping message: %s", redact_payload(message_dict))
             return
 
         #if we have a response that indicates success, check it
@@ -398,7 +402,8 @@ class GeWebsocketClient(GeBaseClient):
                 raise GeNeedsReauthenticationError
             raise GeRequestError(message, message_dict.get("code"), message_dict.get("reason"))
 
-        _LOGGER.debug("WSS Message received: %s", message_dict)
+        if _LOGGER.isEnabledFor(logging.DEBUG):
+            _LOGGER.debug("WSS Message received: %s", redact_payload(message_dict))
         kind_lower = kind.lower()
         if kind_lower == "publish#erd":
             await self._process_erd_update(message_dict)
@@ -427,7 +432,8 @@ class GeWebsocketClient(GeBaseClient):
             elif f"-{ALL_ERD}" in message_id:
                 await self._process_cache_update(message_dict)
             else:
-                _LOGGER.debug("Unknown message received: %s", message_dict)
+                if _LOGGER.isEnabledFor(logging.DEBUG):
+                    _LOGGER.debug("Unknown message received: %s", redact_payload(message_dict))
 
         #added per #867 in websocket project        
         await asyncio.sleep(0)
@@ -506,7 +512,7 @@ class GeWebsocketClient(GeBaseClient):
             raise ValueError("Not an applianceFeature")
         items = body["features"]
         mac_addr = body["applianceId"].upper()
-        _LOGGER.debug("Received features %s for %s", items, mac_addr)
+        _LOGGER.debug("Received features %s for %s", items, redact_identifier(mac_addr))
         if mac_addr in self.appliances:
             await self._set_appliance_features(self.appliances[mac_addr], items)        
 
@@ -551,7 +557,13 @@ class GeWebsocketClient(GeBaseClient):
         cmd = parts[2] if len(parts) > 2 else ""
         body = message_dict.get("body")
         appliance = self.appliances.get(mac_addr)
-        _LOGGER.debug("Command response for %s (%s): %s", mac_addr, cmd, body)
+        if _LOGGER.isEnabledFor(logging.DEBUG):
+            _LOGGER.debug(
+                "Command response for %s (%s): %s",
+                redact_identifier(mac_addr),
+                cmd,
+                redact_payload(body),
+            )
         await self.async_event(EVENT_COMMAND_RESPONSE, [appliance, cmd, body])
 
     async def _process_appliance_messages(self, message_dict: dict[str, Any]) -> None:
@@ -564,7 +576,12 @@ class GeWebsocketClient(GeBaseClient):
             message_id = str(message_dict.get("id", ""))
             mac_addr = message_id.split("-", 1)[0].upper()
         appliance = self.appliances.get(mac_addr)
-        _LOGGER.debug("Received notification history for %s: %s", mac_addr, body)
+        if _LOGGER.isEnabledFor(logging.DEBUG):
+            _LOGGER.debug(
+                "Received notification history for %s: %s",
+                redact_identifier(mac_addr),
+                redact_payload(body),
+            )
         await self.async_event(EVENT_APPLIANCE_NOTIFICATION_RECEIVED, [appliance, body])
 
     async def _process_notification_push(self, message_dict: dict[str, Any]) -> None:
@@ -576,7 +593,12 @@ class GeWebsocketClient(GeBaseClient):
             source.get("applianceId") or message_dict.get("applianceId") or ""
         ).upper()
         appliance = self.appliances.get(mac_addr) if mac_addr else None
-        _LOGGER.debug("Received push notification for %s: %s", mac_addr, message_dict)
+        if _LOGGER.isEnabledFor(logging.DEBUG):
+            _LOGGER.debug(
+                "Received push notification for %s: %s",
+                redact_identifier(mac_addr),
+                redact_payload(message_dict),
+            )
         await self.async_event(EVENT_APPLIANCE_NOTIFICATION_RECEIVED, [appliance, message_dict])
 
     async def _process_erd_update(self, message_dict: dict) -> None:
@@ -625,7 +647,8 @@ class GeWebsocketClient(GeBaseClient):
                 return
             
             #send the payload
-            _LOGGER.debug("Sending payload %s",payload)
+            if _LOGGER.isEnabledFor(logging.DEBUG):
+                _LOGGER.debug("Sending payload %s", redact_payload(msg_dict))
             await self.websocket.send(payload)
 
             #added per #867 in websocket project   
@@ -714,7 +737,7 @@ class GeWebsocketClient(GeBaseClient):
         if set_online:
             new_appliance.set_available()
 
-        _LOGGER.debug("Adding appliance %s", mac_addr)
+        _LOGGER.debug("Adding appliance %s", redact_identifier(mac_addr))
         self.appliances[mac_addr] = new_appliance
         await self.async_event(EVENT_ADD_APPLIANCE, new_appliance)
         await self.async_request_update(new_appliance)

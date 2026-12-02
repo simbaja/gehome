@@ -13,7 +13,7 @@ from .erd import (
     ErdEncoder, 
     ErdDataType,
 )
-from .redact import redact_identifier
+from .redact import REDACTED, redact_identifier
 
 if TYPE_CHECKING:
     from .clients import GeBaseClient
@@ -80,11 +80,11 @@ class GeAppliance:
         await self.client.async_request_features(self)
 
     def set_available(self):
-        _LOGGER.info("%s marked available", self.mac_addr)
+        _LOGGER.info("%s marked available", redact_identifier(self.mac_addr))
         self._available = True
 
     def set_unavailable(self):
-        _LOGGER.warning("%s marked unavailable", self.mac_addr)
+        _LOGGER.warning("%s marked unavailable", redact_identifier(self.mac_addr))
         self._available = False
 
     @property
@@ -112,7 +112,18 @@ class GeAppliance:
         :return: The decoded value.
         """
         decoded_value = self._encoder.decode_value(erd_code, erd_value)
-        _LOGGER.debug("MAC:'%s', erd_code:'%s', value: '%s', decoded_value: '%s'", self._mac_addr, erd_code, erd_value, decoded_value)
+        is_serial = self.translate_erd_code(erd_code) == ErdCode.SERIAL_NUMBER
+        _LOGGER.debug(
+            "MAC:'%s', erd_code:'%s', value: '%s', decoded_value: '%s'",
+            redact_identifier(self._mac_addr),
+            erd_code,
+            REDACTED if is_serial else erd_value,
+            (
+                redact_identifier(decoded_value)
+                if is_serial and isinstance(decoded_value, str)
+                else (REDACTED if is_serial else decoded_value)
+            ),
+        )
         return decoded_value
 
     def encode_erd_value(self, erd_code: ErdCodeType, value: Any) -> str:
@@ -125,7 +136,18 @@ class GeAppliance:
         :return: The encoded value as a hex string
         """
         encoded_value = self._encoder.encode_value(erd_code, value)
-        _LOGGER.debug("MAC:'%s', erd_code:'%s', value: '%s', encoded_value: '%s'", self._mac_addr, erd_code, value, encoded_value)
+        is_serial = self.translate_erd_code(erd_code) == ErdCode.SERIAL_NUMBER
+        _LOGGER.debug(
+            "MAC:'%s', erd_code:'%s', value: '%s', encoded_value: '%s'",
+            redact_identifier(self._mac_addr),
+            erd_code,
+            (
+                redact_identifier(value)
+                if is_serial and isinstance(value, str)
+                else (REDACTED if is_serial else value)
+            ),
+            REDACTED if is_serial else encoded_value,
+        )
         return encoded_value
 
     def get_erd_value(self, erd_code: ErdCodeType) -> Any:
@@ -205,7 +227,13 @@ class GeAppliance:
             state_changed = False
 
         if state_changed:
-            _LOGGER.debug("Setting %s to %s", erd_code, value)
+            if erd_code == ErdCode.SERIAL_NUMBER:
+                display_value: Any = (
+                    redact_identifier(value) if isinstance(value, str) else REDACTED
+                )
+            else:
+                display_value = value
+            _LOGGER.debug("Setting %s to %s", erd_code, display_value)
         self._property_cache[erd_code] = value
 
         return state_changed
@@ -286,7 +314,7 @@ class GeAppliance:
         appliance_type = self.appliance_type
         if appliance_type is None:
             appliance_type = 'Unknown Type'
-        return f'{self.__class__.__name__}({self.mac_addr}) ({appliance_type})'
+        return f'{self.__class__.__name__}({redact_identifier(self.mac_addr)}) ({appliance_type})'
 
     def __format__(self, format_spec):
         return str(self).__format__(format_spec)

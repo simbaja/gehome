@@ -11,7 +11,7 @@ from ..exception import (
     GeAuthTermsRequiredError,
     GeGeneralServerError,
 )
-from ..redact import redact_url
+from ..redact import redact_payload, redact_url
 from .const import (
     LOGIN_COOKIE_DOMAIN,
     LOGIN_REGION_COOKIE_NAME,
@@ -371,7 +371,7 @@ async def async_exchange_authorization_code(
         token = await resp.json()
 
     if "access_token" not in token:
-        raise GeAuthFailedError(f"Invalid token response: {token}")
+        raise GeAuthFailedError(f"Invalid token response: {redact_payload(token)}")
 
     return token
 
@@ -423,6 +423,6 @@ async def async_refresh_oauth2_token(
         token = await resp.json()
 
     if "access_token" not in token:
-        raise GeAuthFailedError(f"Invalid refresh response: {token}")
+        raise GeAuthFailedError(f"Invalid refresh response: {redact_payload(token)}")
 
     return token

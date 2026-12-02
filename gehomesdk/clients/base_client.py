@@ -18,7 +18,7 @@ from ..exception import (
     GeRequestError,
 )
 from ..ge_appliance import GeAppliance
-from ..redact import redact_urls_in_text
+from ..redact import redact_payload, redact_urls_in_text
 from .async_login_flows import async_get_oauth2_token, async_refresh_oauth2_token
 from .const import (
     CLIENT_BACKOFF_FACTOR,
@@ -392,7 +392,7 @@ class GeBaseClient(metaclass=abc.ABCMeta):
                 else oauth_token.get('refresh_token', self._refresh_token)
             )
         except KeyError:
-            raise GeAuthFailedError(f'Failed to get a token: {oauth_token}')
+            raise GeAuthFailedError(f'Failed to get a token: {redact_payload(oauth_token)}')
 
         await self.async_event(EVENT_TOKEN_REFRESHED, self._refresh_token)
 
