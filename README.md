@@ -213,14 +213,20 @@ Representation of a single appliance
 * `encode_erd_value(erd_code: ErdCodeType, erd_value: str)` Decode a raw ERD property value.
 * `get_erd_value(erd_code: ErdCodeType)` Get the cached value of ERD code `erd_code`.  If `erd_code` is a string, this
   function will attempt to convert it to an `ErdCode` object first.
+* `get_erd_report_time(erd_code: ErdCodeType)` Get SmartHQ's report time for the last value received for `erd_code`,
+  as the ISO 8601 UTC string SmartHQ sent (e.g. `2026-12-18T13:56:32.629Z`), or `None` if that value came without one.
+  Each ERD keeps its own time, and cache replies from `async_request_update()` repeat it unchanged, so it tells a new
+  report from a repeat of the cached value.
 * `async_request_update()` Request the appliance send an update of all properties
 * `set_available()` Mark the appliance as available
 * `async_set_erd_value(erd_code: ErdType, value)` Tell the device to set the property represented by `erd_code` to `value`
 * `set_unavailable()` Mark the appliance as unavailable
-* `update_erd_value(erd_code: ErdType, value)` Update the local property cache value for `erd_code` to `value`, where
-  value is the not yet decoded hex string sent from the API. Returns `True` if that is a change in state, `False` otherwise.
-* `update_erd_values(self, erd_values: Dict[ErdCodeType, str])` Update multiple values in the local property cache.
-  Returns a dictionary of changed states or an empty `dict` if nothing actually changed.
+* `update_erd_value(erd_code: ErdType, value, report_time=None)` Update the local property cache value for `erd_code` to
+  `value`, where value is the not yet decoded hex string sent from the API, and optionally its SmartHQ report time.
+  Returns `True` if that is a change in state, `False` otherwise.
+* `update_erd_values(self, erd_values: Dict[ErdCodeType, str], report_times=None)` Update multiple values (and
+  optionally their report times) in the local property cache. Returns a dictionary of changed states or an empty `dict`
+  if nothing actually changed.
 
 #### Properties
 

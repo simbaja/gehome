@@ -1,5 +1,9 @@
 # GE Home SDK Changelog
 
+## Unreleased
+
+- Added `GeAppliance.get_erd_report_time()`: the per-ERD time SmartHQ sends with every value, which the websocket client previously discarded. Cache replies repeat it unchanged, so it tells a new report from a repeat of the cached value, e.g. for a fridge's hourly `RESOURCE_CUMULATIVE_ENERGY` (0xd007) (simbaja/ha_gehome#595). Diagnostics include it as `time`. `update_erd_value()` and `update_erd_values()` take an optional report time; existing callers and event payloads are unchanged
+
 ## 2026.12.1
 
 - Fixed extended cooktop status (`0x5522`) decoding in `CooktopStatusExtConverter` to parse the overall status byte and all eight 3-byte burner records (flags, power level, and burner style), preventing absent burners from reporting as on and unset power (`0xFF`) from reporting bogus levels; added `BurnerStyle` enum, optional `Burner.style`, and `center_right_front` / `center_right_rear` properties on `CooktopStatus` (simbaja/ha_gehome#588)
