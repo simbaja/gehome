@@ -183,9 +183,10 @@ class GeAppliance:
         time; cache replies (``async_request_update``) repeat it unchanged. It
         lets a consumer tell a new report from a repeat of the cached value,
         which ``EVENT_APPLIANCE_STATE_CHANGE`` can't show when the value is the
-        same. For example, fridges report ``RESOURCE_CUMULATIVE_ENERGY``
-        (0xd007) as the energy used in the past hour, and two hours can use the
-        same amount.
+        same. For example, some fridges (such as PJE23BYWFS) report
+        ``RESOURCE_CUMULATIVE_ENERGY`` (0xd007) as the energy used in the past
+        hour rather than the running total GE's ERD spec describes, and two
+        hours can use the same amount.
 
         Args:
             erd_code: The ERD code whose report time to get.
