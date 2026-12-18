@@ -1,5 +1,9 @@
 # GE Home SDK Changelog
 
+## Unreleased
+
+- Added `GeAppliance.get_erd_report_time()`: the per-ERD time SmartHQ sends with every value, which the websocket client previously discarded. Cache replies repeat it unchanged, so it tells a new report from a repeat of the cached value, e.g. for fridges that send `RESOURCE_CUMULATIVE_ENERGY` (0xd007) as the past hour's usage (simbaja/ha_gehome#595). Diagnostics include it as `time`. `update_erd_value()` and `update_erd_values()` take an optional report time; existing callers and event payloads are unchanged
+
 ## 2026.12.0
 
 - Added `LAUNDRY_WASHER_SMART_DISPENSE_ADJUSTABILITY_REQUEST` (0x20c1) and write support on `ErdSmartDispenseAdjustabilityOptionConverter` (simbaja/ha_gehome#581)
