@@ -641,7 +641,7 @@ class ErdCode(enum.Enum):
     # or energy/water/gas metering.
     RESOURCE_DSM_POWER_USAGE = "0xd005"              # struct: instantaneous watts + cumulative watt-seconds
     RESOURCE_DEMAND_RESPONSE_STATE = "0xd006"        # enum: Not Available / Not In DR / In DR / Temp Load Reduction
-    RESOURCE_CUMULATIVE_ENERGY = "0xd007"            # u32 watt-hours (cumulative)
+    RESOURCE_CUMULATIVE_ENERGY = "0xd007"            # u32 watt-hours; on fridges, the energy used in the past hour
     RESOURCE_ENERGY_UPDATE_PERIOD_MINS = "0xd014"    # u8 minimum update period in minutes
     RESOURCE_ENERGY_MEASUREMENT_TYPE = "0xd015"      # enum: Estimated / Measured
     RESOURCE_CUMULATIVE_HOT_WATER_LITERS = "0xd016"  # u32 liters (cumulative)

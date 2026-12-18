@@ -46,6 +46,7 @@ class GeAppliance:
         self._message_id = 0
         self._property_cache: dict[ErdCodeType, Any] = {}
         self._raw_property_cache: dict[ErdCodeType, str] = {}
+        self._erd_report_times: dict[ErdCodeType, str] = {}
         self._features = []
         self.client = client
         self.initialized = False
@@ -175,6 +176,28 @@ class GeAppliance:
         erd_code = self._encoder.translate_code(erd_code)
         return self._raw_property_cache.get(erd_code)
 
+    def get_erd_report_time(self, erd_code: ErdCodeType) -> str | None:
+        """Get SmartHQ's report time for the value last received for this ERD.
+
+        SmartHQ sends a time with every ERD value, and each ERD keeps its own
+        time; cache replies (``async_request_update``) repeat it unchanged. It
+        lets a consumer tell a new report from a repeat of the cached value,
+        which ``EVENT_APPLIANCE_STATE_CHANGE`` can't show when the value is the
+        same. For example, fridges report ``RESOURCE_CUMULATIVE_ENERGY``
+        (0xd007) as the energy used in the past hour, and two hours can use the
+        same amount.
+
+        Args:
+            erd_code: The ERD code whose report time to get.
+
+        Returns:
+            The time string exactly as SmartHQ sent it (an ISO 8601 UTC
+            timestamp such as ``2026-12-18T13:56:32.629Z``), or None if the
+            last value for this ERD came without one.
+        """
+        erd_code = self._encoder.translate_code(erd_code)
+        return self._erd_report_times.get(erd_code)
+
     def get_erd_code_class(self, erd_code: ErdCodeType) -> ErdCodeClass:
         """
         Get the classification for a given ErdCode
@@ -205,18 +228,31 @@ class GeAppliance:
         erd_value = self.encode_erd_value(erd_code, value)
         await self.client.async_set_erd_value(self, erd_code, erd_value)
 
-    def update_erd_value(self, erd_code: ErdCodeType, erd_value: str) -> bool:
-        """
-        Setter for ERD code values.
+    def update_erd_value(
+        self, erd_code: ErdCodeType, erd_value: str, report_time: str | None = None
+    ) -> bool:
+        """Set the value of an ERD code, and its SmartHQ report time.
 
-        :param erd_code: ERD code to update
-        :param erd_value: The new value to set, as returned by the appliance (usually a hex string)
-        :return: Boolean, True if the state changed, False if no value changed
+        Args:
+            erd_code: The ERD code to update.
+            erd_value: The new value, as returned by the appliance (usually a
+                hex string).
+            report_time: SmartHQ's report time for this value (see
+                ``get_erd_report_time``), or None if it came without one.
+
+        Returns:
+            True if the state changed, False if no value changed.
         """
         erd_code = self._encoder.translate_code(erd_code)
         value = self.decode_erd_value(erd_code, erd_value)
 
         self._raw_property_cache[erd_code] = erd_value
+        # A value without a time (e.g. the echo of our own setErd) must not
+        # keep the previous value's time, or the pair would describe neither.
+        if report_time is None:
+            self._erd_report_times.pop(erd_code, None)
+        else:
+            self._erd_report_times[erd_code] = report_time
 
         old_value = self._property_cache.get(erd_code)
 
@@ -238,17 +274,31 @@ class GeAppliance:
 
         return state_changed
 
-    def update_erd_values(self, erd_values: dict[ErdCodeType, str]) -> dict[ErdCodeType, Any]:
-        """
-        Set one or more ERD codes value at once
+    def update_erd_values(
+        self,
+        erd_values: dict[ErdCodeType, str],
+        report_times: dict[ErdCodeType, str] | None = None,
+    ) -> dict[ErdCodeType, Any]:
+        """Set the values of one or more ERD codes at once.
 
-        :param erd_values: Dictionary of erd codes and their new values as raw hex strings
-        :return: dictionary of new states
+        Args:
+            erd_values: ERD codes and their new values as raw hex strings.
+            report_times: ERD codes and SmartHQ's report times for those
+                values (see ``get_erd_report_time``). Codes missing here have
+                no report time.
+
+        Returns:
+            The ERD codes whose value changed, with their new decoded values.
         """
+        translated_times = {
+            self._encoder.translate_code(k): t for k, t in (report_times or {}).items()
+        }
         state_changes = {
             self._encoder.translate_code(k): self.decode_erd_value(k, v)
             for k, v in erd_values.items()
-            if self.update_erd_value(k, v)
+            if self.update_erd_value(
+                k, v, translated_times.get(self._encoder.translate_code(k))
+            )
         }
 
         return state_changes
@@ -299,6 +349,9 @@ class GeAppliance:
             entry: dict[str, Any] = {"value": display_val}
             if raw is not None:
                 entry["raw"] = raw
+            report_time = self._erd_report_times.get(code)
+            if report_time is not None:
+                entry["time"] = report_time
             properties[key] = entry
 
         return {

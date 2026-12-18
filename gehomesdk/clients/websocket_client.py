@@ -60,6 +60,16 @@ WSS_CREDENTIALS_TIMEOUT = ClientTimeout(total=15)
 
 _LOGGER = logging.getLogger(__name__)
 
+
+def _report_times(items: list[dict[str, Any]]) -> dict[ErdCodeType, str]:
+    """Map each ERD item to SmartHQ's report time, skipping items without one."""
+    return {
+        item["erd"]: item["time"]
+        for item in items
+        if isinstance(item.get("time"), str)
+    }
+
+
 async def WebsocketAsyncIterableAdapter(source: AsyncIterable[str | bytes]) -> AsyncIterator[str]:
     async for msg in source:
         if isinstance(msg, bytes):
@@ -547,7 +557,8 @@ class GeWebsocketClient(GeBaseClient):
             raise ValueError("Not an erdList")
         mac_addr = body["applianceId"].upper()
         updates = {i["erd"]: i["value"] for i in body["items"]}
-        await self._update_appliance_state(mac_addr, updates)
+        report_times = _report_times(body["items"])
+        await self._update_appliance_state(mac_addr, updates, report_times)
 
     async def _process_command_response(self, message_dict: dict[str, Any]) -> None:
         """Process a response to a websocket command."""
@@ -624,15 +635,21 @@ class GeWebsocketClient(GeBaseClient):
         item = message_dict["item"]
         mac_addr = item["applianceId"].upper()
         update = {item['erd']: item['value']}
-        await self._update_appliance_state(mac_addr, update)
+        await self._update_appliance_state(mac_addr, update, _report_times([item]))
 
-    async def _update_appliance_state(self, mac_addr: str, updates: dict[ErdCodeType, str]) -> None:
+    async def _update_appliance_state(
+        self,
+        mac_addr: str,
+        updates: dict[ErdCodeType, str],
+        report_times: dict[ErdCodeType, str] | None = None,
+    ) -> None:
         """Update appliance state, performing callbacks if necessary."""
         try:
             appliance = self.appliances[mac_addr]
         except KeyError:
             return
-        state_changes = appliance.update_erd_values(updates)
+        # Report times are stored before the events fire so handlers see them.
+        state_changes = appliance.update_erd_values(updates, report_times)
         if state_changes:
             await self.async_event(EVENT_APPLIANCE_STATE_CHANGE, [appliance, state_changes])
         await self.async_event(EVENT_APPLIANCE_UPDATE_RECEIVED, [appliance, updates])
