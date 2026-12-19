@@ -5,6 +5,7 @@ from ...values.dishwasher.erd_user_setting import (
     ErdUserSetting, 
     UserSetting, 
     UserCycleSetting, 
+    FpCycleSetting,
     UserWashTempSetting,
     UserDryOptionSetting,
     UserWashZoneSetting
@@ -42,7 +43,9 @@ class ErdUserSettingConverter(ErdReadWriteConverter[ErdUserSetting]):
                 demo_mode = UserSetting((i & 4194304) >> 22),
                 mute = UserSetting((i & 8388608) >> 23),
                 wifi_enabled = UserSetting((i & 128) >> 7),
-                raw_value=value
+                raw_value=value,
+                #Fisher & Paykel DishDrawers use bits 1-4 for the cycle; read-only, not encoded
+                fp_cycle_mode = FpCycleSetting((i & 30) >> 1),
             )
         except Exception:
             _LOGGER.exception("Could not construct user setting, using default.")

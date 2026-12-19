@@ -12,6 +12,7 @@ from .erd_user_setting import (
     ErdUserSetting as ErdUserSetting,
     UserSetting as UserSetting,
     UserCycleSetting as UserCycleSetting,
+    FpCycleSetting as FpCycleSetting,
     UserWashTempSetting as UserWashTempSetting,
     UserDryOptionSetting as UserDryOptionSetting,
     UserWashZoneSetting as UserWashZoneSetting,

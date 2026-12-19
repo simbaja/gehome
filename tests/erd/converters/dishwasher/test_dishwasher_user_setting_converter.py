@@ -7,6 +7,7 @@ from gehomesdk.erd.values.dishwasher.erd_user_setting import (
     ErdUserSetting,
     UserSetting,
     UserCycleSetting,
+    FpCycleSetting,
 )
 
 
@@ -59,3 +60,41 @@ def test_encode_without_raw_value_uses_fields_only() -> None:
     )
 
     assert encoded.upper() == "00020C"
+
+
+# Captured on a Fisher & Paykel DishDrawer DDS195EU by selecting each program on the
+# panel (time remaining matched the manual: 198/185/24/35/147/15 min). 000410/000412
+# were reported while Delicate/Fast were running (0x400 set).
+@pytest.mark.parametrize(
+    ("raw", "fp_cycle", "legacy_cycle"),
+    [
+        ("000002", FpCycleSetting.HEAVY, UserCycleSetting.INTENSE),
+        ("000004", FpCycleSetting.MEDIUM, UserCycleSetting.NORMAL),
+        ("00000C", FpCycleSetting.ECO, UserCycleSetting.RINSE),
+        ("000012", FpCycleSetting.FAST, UserCycleSetting.INTENSE),
+        ("000010", FpCycleSetting.DELICATE, UserCycleSetting.AUTO),
+        ("00000E", FpCycleSetting.RINSE, UserCycleSetting.FP_UNKNOWN),
+        ("000410", FpCycleSetting.DELICATE, UserCycleSetting.AUTO),
+        ("000412", FpCycleSetting.FAST, UserCycleSetting.INTENSE),
+    ],
+)
+def test_fisher_paykel_cycle_uses_bits_1_to_4(
+    raw: str, fp_cycle: FpCycleSetting, legacy_cycle: UserCycleSetting
+) -> None:
+    converter = ErdUserSettingConverter()
+    decoded = converter.erd_decode(raw)
+
+    assert decoded.fp_cycle_mode is fp_cycle
+    # GE decoding is unchanged
+    assert decoded.cycle_mode is legacy_cycle
+    assert converter.erd_encode(decoded).upper() == raw
+
+
+@pytest.mark.parametrize("raw", ["000000", "000006", "00001E", "00021E"])
+def test_uncaptured_fisher_paykel_cycle_is_unknown_without_breaking_decode(raw: str) -> None:
+    decoded = ErdUserSettingConverter().erd_decode(raw)
+
+    assert decoded.fp_cycle_mode is FpCycleSetting.UNKNOWN
+    # the rest of the setting is still decoded, not replaced by defaults
+    assert decoded.raw_value == raw
+    assert decoded.lock_control is (UserSetting.ENABLE if raw == "00021E" else UserSetting.DISABLE)
