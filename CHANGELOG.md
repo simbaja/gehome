@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Added `fp_cycle_mode` (`FpCycleSetting`) to the dishwasher user setting (`0x3007`): Fisher & Paykel DishDrawers report the cycle in bits 1-4 with their own numbering (Heavy 1, Medium 2, Eco 6, Rinse 7, Delicate 8, Fast 9), so Fast and Delicate decoded as `INTENSE` and `AUTO` through `cycle_mode`. Read-only; `cycle_mode` is unchanged for GE units
+- Added `DISHWASHER_FP_CYCLE_OPTION` (0x3086, previously `DISHWASHER_UNKNOWN_3086`): the cycle option on Fisher & Paykel DishDrawers, decoded as `FpCycleOption` (none, Extra Dry `0x40`, Quick `0x02`, Sanitize `0x04`)
 
 ## 2026.12.0
 

@@ -8,6 +8,7 @@ from .operating_mode_mapping import OPERATING_MODE_MAP
 from .erd_dishwasher_door_status import ErdDishwasherDoorStatus
 from .cycle_count import ErdCycleCount
 from .remote_command import ErdRemoteCommand
+from .fp_cycle_option import FpCycleOption as FpCycleOption
 from .erd_user_setting import (
     ErdUserSetting as ErdUserSetting,
     UserSetting as UserSetting,
