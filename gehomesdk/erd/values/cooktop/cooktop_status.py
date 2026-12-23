@@ -53,5 +53,19 @@ class CooktopStatus(NamedTuple):
         except(KeyError):
             return None
 
+    @property
+    def center_right_front(self) -> Burner | None:
+        try:
+            return self.burners["centerRightFront"]
+        except(KeyError):
+            return None
+
+    @property
+    def center_right_rear(self) -> Burner | None:
+        try:
+            return self.burners["centerRightRear"]
+        except(KeyError):
+            return None
+
     def boolify(self):
         return self.status == ErdCooktopStatus.BURNERS_ON

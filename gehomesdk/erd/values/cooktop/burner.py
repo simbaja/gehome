@@ -17,8 +17,19 @@
 #burner.f = on
 #burner.g = power_pct
 
+import enum
+
+
+@enum.unique
+class BurnerStyle(enum.Enum):
+    NONE = 0
+    BURNER = 1
+    GRIDDLE = 2
+    GRILL = 3
+
+
 class Burner:
-    def __init__(self, value: int, power: int):
+    def __init__(self, value: int, power: int, style: BurnerStyle | None = None):
         self.exists = self.shift(value, 0)
         #they skip the first bit shift (never stored, so not sure what it is)
         self.on_off_only = self.shift(value, 2) #b
@@ -28,6 +39,7 @@ class Burner:
         self.on = self.shift(value, 6) #f
 
         self.power_pct = (~int("10000000", 2)) & power #g
+        self.style = style
         
     def shift(self, value: int, shift: int) -> bool:
         return ((value & (1 << shift)) >> shift) == 1
