@@ -20,7 +20,7 @@ class FridgeIceBucketStatusConverter(ErdReadOnlyConverter[FridgeIceBucketStatus]
         if not is_present_fz:
             state_full_fz = ErdFullNotFull.NA
 
-        if not (is_present_ff or is_present_ff):
+        if not (is_present_ff or is_present_fz):
             # No ice buckets at all
             total_status = ErdFullNotFull.NA
         elif (state_full_ff == ErdFullNotFull.NOT_FULL) or (state_full_fz == ErdFullNotFull.NOT_FULL):
