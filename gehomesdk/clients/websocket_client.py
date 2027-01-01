@@ -3,6 +3,7 @@ import contextlib
 import json
 import logging
 import ssl
+import time
 
 from aiohttp import ClientError, ClientTimeout
 from websockets.asyncio.client import ClientConnection, connect
@@ -52,6 +53,12 @@ SET_ERD = "setErd"
 
 KEEPALIVE_TIMEOUT = 30
 LIST_APPLIANCES_FREQUENCY = 600
+
+# How long polled values are ignored for an ERD after a command was accepted.
+# The service answers polls from a cache that keeps the old value until the
+# appliance publishes the new one; a refrigerator was seen to take almost 4
+# minutes. The limit lets a command that the appliance never applies show up.
+COMMAND_CONFIRMATION_TIMEOUT = 300
 
 # Bounds the WSS-credentials fetch below. This is a small JSON API call, not
 # a login page, so it doesn't need the caller's session-wide default (which
@@ -107,6 +114,8 @@ class GeWebsocketClient(GeBaseClient):
         self._endpoint: str | None = None
         self._socket: ClientConnection | None = None
         self._pending_erds: dict[tuple[str, str], str]  = {}
+        # When to stop waiting for an appliance to publish a commanded ERD
+        self._unconfirmed_erds: dict[tuple[str, str], float] = {}
         self._keepalive_timeout: int | None = keepalive
         self._keepalive_fut: asyncio.Future | None = None
         self._list_frequency: int | None = list_frequency
@@ -380,9 +389,29 @@ class GeWebsocketClient(GeBaseClient):
         if erd_value is not None:
             _LOGGER.debug("")
             try:
+                # Set before the update, whose event handlers may request a poll
+                self._unconfirmed_erds[self._erd_key(mac_addr, raw_erd_code)] = (
+                    time.monotonic() + COMMAND_CONFIRMATION_TIMEOUT
+                )
                 await self._update_appliance_state(mac_addr, {raw_erd_code: erd_value})
             except KeyError:
                 pass
+
+    @staticmethod
+    def _erd_key(mac_addr: str, erd_code: str) -> tuple[str, str]:
+        """Identify an ERD of an appliance regardless of the case used in a message."""
+        return mac_addr.upper(), erd_code.lower()
+
+    def _is_awaiting_confirmation(self, mac_addr: str, erd_code: str) -> bool:
+        """Whether an accepted command makes the polled value of an ERD unreliable."""
+        key = self._erd_key(mac_addr, erd_code)
+        deadline = self._unconfirmed_erds.get(key)
+        if deadline is None:
+            return False
+        if time.monotonic() < deadline:
+            return True
+        del self._unconfirmed_erds[key]
+        return False
 
     async def _process_message(self, message: str) -> None:
         """
@@ -541,12 +570,19 @@ class GeWebsocketClient(GeBaseClient):
                 "request": {...},
                 "success": True,
             }
+
+        Values of ERDs that were just commanded are skipped, because the cache can
+        still hold the value from before the command.
         """
         body = message_dict["body"]
         if body.get("kind") != "appliance#erdList":
             raise ValueError("Not an erdList")
         mac_addr = body["applianceId"].upper()
-        updates = {i["erd"]: i["value"] for i in body["items"]}
+        updates = {
+            i["erd"]: i["value"]
+            for i in body["items"]
+            if not self._is_awaiting_confirmation(mac_addr, i["erd"])
+        }
         await self._update_appliance_state(mac_addr, updates)
 
     async def _process_command_response(self, message_dict: dict[str, Any]) -> None:
@@ -624,6 +660,8 @@ class GeWebsocketClient(GeBaseClient):
         item = message_dict["item"]
         mac_addr = item["applianceId"].upper()
         update = {item['erd']: item['value']}
+        # The appliance itself reported this value, so the cache is current again
+        self._unconfirmed_erds.pop(self._erd_key(mac_addr, item['erd']), None)
         await self._update_appliance_state(mac_addr, update)
 
     async def _update_appliance_state(self, mac_addr: str, updates: dict[ErdCodeType, str]) -> None:
