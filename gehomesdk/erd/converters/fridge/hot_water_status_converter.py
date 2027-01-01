@@ -20,7 +20,7 @@ class HotWaterStatusConverter(ErdReadOnlyConverter[HotWaterStatus]):
         except ValueError:
             status = ErdHotWaterStatus.NA
 
-        time_until_ready = timedelta(minutes=erd_decode_int(value[2:6]))
+        time_until_ready = timedelta(seconds=erd_decode_int(value[2:6]))
         current_temp = erd_decode_int(value[6:8])
 
         try:
