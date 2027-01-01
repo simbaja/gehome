@@ -1,5 +1,11 @@
 # GE Home SDK Changelog
 
+## Unreleased
+
+- Added `FRIDGE_DOOR_TOTALS` (0x1101, previously `FRIDGE_UNKNOWN_1101`): open times and numbers of openings of the refrigerator doors
+- Added `FRIDGE_DISPENSER_TOTALS` (0x1102, previously `FRIDGE_UNKNOWN_1102`): numbers of water and ice dispenses, and ice maker harvests
+- Added `FRIDGE_CYCLE_STATUS` (0x1103, previously `FRIDGE_UNKNOWN_1103`): measured temperatures of the most recent cooling cycle, and ambient temperature and humidity
+
 ## 2026.12.1
 
 - Fixed extended cooktop status (`0x5522`) decoding in `CooktopStatusExtConverter` to parse the overall status byte and all eight 3-byte burner records (flags, power level, and burner style), preventing absent burners from reporting as on and unset power (`0xFF`) from reporting bogus levels; added `BurnerStyle` enum, optional `Burner.style`, and `center_right_front` / `center_right_rear` properties on `CooktopStatus` (simbaja/ha_gehome#588)

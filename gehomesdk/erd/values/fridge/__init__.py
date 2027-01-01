@@ -5,7 +5,10 @@ from .erd_full_not_full import ErdFullNotFull
 from .erd_hot_water_status import ErdHotWaterStatus
 from .erd_pod_status import ErdPodStatus
 from .fridge_alert_notifications import FridgeAlertNotifications
+from .fridge_cycle_status import FridgeCycleStatus
+from .fridge_dispenser_totals import FridgeDispenserTotals
 from .fridge_door_status import FridgeDoorStatus
+from .fridge_door_totals import FridgeDoorTotals
 from .fridge_ice_bucket_status import FridgeIceBucketStatus
 from .fridge_set_point_limits import FridgeSetPointLimits
 from .fridge_set_points import FridgeSetPoints
