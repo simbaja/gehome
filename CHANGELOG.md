@@ -1,5 +1,9 @@
 # GE Home SDK Changelog
 
+## Unreleased
+
+- Fixed the brew module of refrigerators whose hot water is for K-Cups only (`brew_module` of `HOT_WATER_STATUS`, 0x1010), which was always reported as N/A
+
 ## 2026.12.1
 
 - Fixed extended cooktop status (`0x5522`) decoding in `CooktopStatusExtConverter` to parse the overall status byte and all eight 3-byte burner records (flags, power level, and burner style), preventing absent burners from reporting as on and unset power (`0xFF`) from reporting bogus levels; added `BurnerStyle` enum, optional `Burner.style`, and `center_right_front` / `center_right_rear` properties on `CooktopStatus` (simbaja/ha_gehome#588)

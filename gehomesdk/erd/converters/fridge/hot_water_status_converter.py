@@ -4,6 +4,13 @@ from ..primitives import erd_decode_int
 from ...values.common import ErdPresent
 from ...values.fridge import HotWaterStatus, ErdHotWaterStatus, ErdFullNotFull, ErdPodStatus
 
+# Dispensers that only make hot water for K-Cups have their own values for the
+# presence of the brew module
+_K_CUP_ONLY_BREW_MODULE = {
+    "02": ErdPresent.NOT_PRESENT,
+    "03": ErdPresent.PRESENT,
+}
+
 class HotWaterStatusConverter(ErdReadOnlyConverter[HotWaterStatus]):
     def erd_decode(self, value: str) -> HotWaterStatus:
         if not value:
@@ -29,7 +36,9 @@ class HotWaterStatusConverter(ErdReadOnlyConverter[HotWaterStatus]):
             tank_full = ErdFullNotFull.NA
 
         try:
-            brew_module = ErdPresent(value[10:12])
+            brew_module = _K_CUP_ONLY_BREW_MODULE.get(
+                value[10:12]
+            ) or ErdPresent(value[10:12])
         except ValueError:
             brew_module = ErdPresent.NA
 
